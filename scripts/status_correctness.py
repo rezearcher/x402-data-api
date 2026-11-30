@@ -55,7 +55,7 @@ def correctness_block(sensor_path=None, now=None):
             status = "passing" if raw else "regressed"
         checks[route] = {"status": status, "guards": desc,
                          "unresolved_regression": key in sensor.get("unresolved_regressions", [])}
-    concluded = [c["status"] for c in checks.values() if c["status"] != "inconclusive"]
+    concluded = [c["status"] for c in checks.values()]
     return {
         "method": "canary probes with proven negative controls (scripts/uptime_probe.py + canary_predicates.py); availability (HTTP 200) is NOT correctness",
         "note": "Point-in-time measurement, not an SLA. 'inconclusive' = the probe could not conclude (degrade-open), not a failure.",
