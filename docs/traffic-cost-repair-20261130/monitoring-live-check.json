@@ -1,0 +1,101 @@
+{
+  "alert": true,
+  "availability_checked_at": "2026-11-30T03:51:01.234513+00:00",
+  "availability_degraded": [
+    "/defi/yields/preview recent_ok=69.7%"
+  ],
+  "cadence": {
+    "availability_seconds": 3600,
+    "correctness_seconds": 86400
+  },
+  "correctness_checked_at": "2026-11-30T03:45:01.739857Z",
+  "correctness_degraded": [
+    "/chain/token-security/preview recent_ok=75.0%"
+  ],
+  "correctness_stale": false,
+  "degraded": [
+    "/defi/yields/preview recent_ok=69.7%",
+    "/chain/token-security/preview recent_ok=75.0%"
+  ],
+  "endpoints": {
+    "/chain/gas-price/preview": {
+      "first": "2026-10-19T22:06:27.945628Z",
+      "n": 11897,
+      "p50_ms": 285,
+      "p95_ms": 3232,
+      "recent_ok_pct": 100.0,
+      "uptime_pct": 99.68
+    },
+    "/chain/token-report/preview": {
+      "first": "2026-10-19T22:06:27.945628Z",
+      "n": 11897,
+      "p50_ms": 2709,
+      "p95_ms": 5109,
+      "recent_ok_pct": 99.3,
+      "uptime_pct": 98.66
+    },
+    "/chain/token-security/preview": {
+      "first": "2026-10-19T22:06:27.945628Z",
+      "n": 11897,
+      "p50_ms": 1405,
+      "p95_ms": 4086,
+      "recent_ok_pct": 96.6,
+      "uptime_pct": 98.25
+    },
+    "/crypto/funding/preview": {
+      "first": "2026-10-29T03:05:03.042835Z",
+      "n": 9235,
+      "p50_ms": 3130,
+      "p95_ms": 4058,
+      "recent_ok_pct": 85.5,
+      "uptime_pct": 94.62
+    },
+    "/crypto/prices/preview": {
+      "first": "2026-10-19T22:06:27.945628Z",
+      "n": 11897,
+      "p50_ms": 290,
+      "p95_ms": 962,
+      "recent_ok_pct": 100.0,
+      "uptime_pct": 99.63
+    },
+    "/defi/yields/preview": {
+      "first": "2026-10-29T03:05:03.042835Z",
+      "n": 9235,
+      "p50_ms": 449,
+      "p95_ms": 850,
+      "recent_ok_pct": 69.7,
+      "uptime_pct": 91.41
+    },
+    "/gate/swap/preview": {
+      "first": "2026-10-19T22:06:27.945628Z",
+      "n": 11897,
+      "p50_ms": 2773,
+      "p95_ms": 5365,
+      "recent_ok_pct": 85.5,
+      "uptime_pct": 96.98
+    },
+    "/scan/mcp/preview": {
+      "first": "2026-10-21T05:40:22.950379Z",
+      "n": 11517,
+      "p50_ms": 169,
+      "p95_ms": 728,
+      "recent_ok_pct": 99.3,
+      "uptime_pct": 99.14
+    }
+  },
+  "fetched_at": "2026-11-30T03:51:01.234513+00:00",
+  "funding_detection_ok": true,
+  "gate_detection_ok": true,
+  "pm_markets_detection_ok": true,
+  "prices_detection_ok": true,
+  "report_detection_ok": true,
+  "scan_detection_ok": true,
+  "schema_version": "split-probes-v1",
+  "security_detection_ok": true,
+  "status": "warn",
+  "summary": "Hourly availability; daily/post-deploy correctness; correctness_checked_at=2026-11-30T03:45:01.739857Z | /defi/yields/preview recent_ok=69.7%; /chain/token-security/preview recent_ok=75.0%",
+  "tg_bot_ok": true,
+  "unresolved_regressions": [],
+  "yield_verdict_detection_ok": true,
+  "yields_detection_ok": true
+}

@@ -46,7 +46,7 @@ snapshot={
     "source":"data/uptime_samples.jsonl",
     "window":{"from":ts[0],"to":ts[-1],"samples":len(rows)},
     "overall_success_pct":round(100*tot_ok/tot_n,2) if tot_n else None,
-    "note":"5-min free-/preview probe; measurement, not an SLA.",
+    "note":"Hourly free-preview availability; daily and post-deploy correctness. Historical samples retain their original cadence. Measurement, not an SLA.",
     "endpoints":snap_eps,
 }
 if _cb is not None:

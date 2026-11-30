@@ -1,0 +1,23 @@
+--- state_builder.py.before
++++ state_builder.py.after
+@@ -948,6 +948,20 @@
+             "ever_green": schedule,
+             "gate": {"ok": True, "why": gate_why},
+         }
++    # Split probes: a new availability sample must never refresh correctness.
++    if u.get("schema_version") == "split-probes-v1":
++        try:
++            _checked = datetime.fromisoformat(u["correctness_checked_at"].replace("Z", "+00:00"))
++            _correctness_fresh = 0 <= (datetime.now(timezone.utc) - _checked).total_seconds() <= 26 * 3600
++        except (KeyError, ValueError, TypeError):
++            _correctness_fresh = False
++        u = dict(u)
++        if not _correctness_fresh:
++            for _key in list(u):
++                if _key.endswith("_detection_ok") and u[_key] is True:
++                    u[_key] = None
++        for _key in u.get("unresolved_regressions", []):
++            u[_key] = False
+     gate_ok = u.get("gate_detection_ok")      # True pass / False regression / None inconclusive
+     scan_ok = u.get("scan_detection_ok")
+     report_ok = u.get("report_detection_ok")  # 2nd Line-A paid surface (/chain/token-report)

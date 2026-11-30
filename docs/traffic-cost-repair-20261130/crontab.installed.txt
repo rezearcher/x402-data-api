@@ -1,0 +1,177 @@
+
+#
+# 
+# .sandbox-suffixed files the gap audit can never read). Terraform-state fallback
+# 1Password request-budget sensor (pace alert before the 1000/day account cap is hit) - hourly
+# ================================
+# Always-on backtesting: every 6h, backtest every arb idea lacking a fresh (<24h) result — fresh-data-gated, writes verdict back to the idea (idea_backtest.py)
+# Arb loop telemetry: longevity + findings + expected-discovery, recorded append-only (Rez: measure the long-lived search)
+# Arb top-10: SMART agent-curated ranking (opus-4-8), twice daily — reads full running list, ranks by judgment
+# Arbitrage loop (independent clone; own lock /tmp/arb_goal_loop_*.lock) + weekly final decider
+# Backtest AGENT (opus-4-8): daily pass — authors loaders/pulls novel data for ideas lacking a backtest, then runs the harness
+# Black Box BB-019 baseline_drift_signal — provider-blind live metric (every 5m).
+# Book library: small resumable technique-extraction batch (claude -p subscription), outside the 04:50-05:30 window
+# Chain-pass liveness (ground truth = 'PASS n done' in <chain>.routine.log; limits in business hours)
+# Conviction freshness: run BEFORE the 6am ET arb open (was 3h after, so arb steered on ~21h-old data), and after each 6h forward tracker
+# Credential freshness sensor — every 6 hours
+# Credential freshness sensor — every 6 hours (0, 6, 12, 18)
+# Delta sync (Hacktivity) every 4 hours
+# Full data sync daily at 2 AM
+# Full data sync daily at 2 AM (runs inside intelligence container)
+# Installed automatically - do not edit directly.
+# Manifold mana FLB-fade book — autonomous once MANIFOLD_API_KEY is set (idle no-op until then)
+# Meridian Hunting Cycle Cron Jobs
+# Midas Alpaca dispatcher — daily run Mon-Fri at 10:00 AM
+# OFF (bug-hunt fleet retired 2026-10-22): */5 * * * * /home/rez/.claude/skills/1password/scripts/op_run_launcher.sh /home/rez/projects/black-box/.op.env -- bash /home/rez/projects/black-box/scripts/metric-producers/bb_baseline_drift_signal.sh --live >> /home/rez/.hermes/logs/baseline_drift_signal_cron.log 2>&1
+# PAUSED 2026-11-05 (Rez): equities edges failed out-of-sample and no new account is justified. 0 10 * * 1-5 /home/rez/projects/midas/scripts/midas_alpaca_run.sh >> /home/rez/projects/midas/logs/alpaca_cron.log 2>&1
+# Portfolio news beat: one factual entry/week from verifiable commits (claude -p subscription); commits content/news.yaml only, never pushes
+# Prediction Market Pipeline: settlement-timing correlation accumulation
+# Rank calibration: does ex-ante confidence predict the harness verdict? (Brier vs base-rate) — feeds curator
+# Rotate logs monthly
+# Same producer jarm_exposure_signal uses; --live REQUIRED (sandbox writes
+# Sentinel adversarial regression guard — replay AgentDojo+InjecAgent corpora weekly, alert on floor regression
+# Sentinel sovereignty-layer health — surfaces VIOLATION/HALT to the brief (silent when clean)
+# These jobs ensure continuous data ingestion and weekly target refresh.
+# These jobs run via docker exec to have proper network access to services.
+# To install: crontab -e and paste these lines
+# Token-budget auto-downshift: read free oauth/usage %, downshift loops opus->sonnet at >=85%, back at reset
+# Weekly target selection refresh (Monday 1 AM)
+# Worker-domain IndexNow push (conversion pages: /miniapp /pricing /scan/* /learn/*) — weekly Sun 06:12
+# covers the NYC3 droplet; no provider API credential needed.
+# pm_resolution_divergence scan (rulebook-arb research — complementary to 30-min monitor)
+# t_1e129d53: rolling OOS re-validation ledger for LM lead-lag (weekly)
+#DISABLED-BY-STOP */10 * * * * bash /home/rez/.hermes/scripts/kalshi-edge_leadlag_metric.sh
+#DISABLED-BY-STOP */30 * * * * /home/rez/.hermes/scripts/run_divergence_sensor.sh
+#DISABLED-BY-STOP 0 */6 * * * python3 /home/rez/.hermes/scripts/credential_freshness.py >> /home/rez/.hermes/logs/credential_freshness.log 2>&1
+#DISABLED-BY-STOP 15 */6 * * * cd /home/rez/.hermes/scripts && /usr/bin/env python3 pm_resolution_divergence.py >> /home/rez/.hermes/logs/resolution_divergence.log 2>&1
+#DISABLED-BY-STOP 35 12 * * 1 cd /home/rez/.hermes/scripts && /usr/bin/env python3 pm_lm_leadlag_papertrade_rolling.py >> /home/rez/.hermes/logs/pm_lm_leadlag_papertrade_rolling.log 2>&1
+*/10 * * * * /home/rez/.claude/skills/shared-sensor-store/scripts/chain_liveness_ping.sh arb-loop arb 30 >> /home/rez/.hermes/logs/chain_liveness.log 2>&1
+*/10 * * * * /home/rez/.claude/skills/shared-sensor-store/scripts/chain_liveness_ping.sh makemoney-loop money 10 >> /home/rez/.hermes/logs/chain_liveness.log 2>&1
+*/10 * * * * /usr/bin/python3 /home/rez/.claude/skills/shared-sensor-store/scripts/cloud_uptime_sensor.py >> /home/rez/.hermes/logs/cloud_uptime.log 2>&1
+*/10 * * * * /usr/bin/python3 /home/rez/projects/guy-in-the-van/fin/hourly_probe.py --settle >> /home/rez/projects/guy-in-the-van/fin/manager.log 2>&1
+*/10 * * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I kalshi_crypto_pnl_sensor.py >> /home/rez/.hermes/logs/kalshi_crypto_pnl.log 2>&1
+3-59/10 * * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 kalshi_lip_paper.py >> /home/rez/.hermes/logs/kalshi_lip_paper.log 2>&1 && /home/rez/.claude/skills/shared-sensor-store/scripts/hc_ping.sh kalshi-lip-paper
+*/15 * * * * /home/rez/.hermes/scripts/arb_goal_loop_routine.sh >> /home/rez/.claude/arb-loop-logs/routine.cron.log 2>&1
+*/15 * * * * /usr/bin/python3 /home/rez/.claude/skills/shared-sensor-store/scripts/hc_status_sensor.py >> /home/rez/.hermes/logs/hc_status.log 2>&1
+*/15 * * * * /usr/bin/python3 /home/rez/.hermes/scripts/cron_script_integrity.py >> /home/rez/.claude/goal-loop-logs/cron_integrity.cron.log 2>&1
+*/15 * * * * /usr/bin/python3 /home/rez/.hermes/scripts/sensor_freshness_watcher.py >> /home/rez/.claude/goal-loop-logs/sensor_freshness.cron.log 2>&1
+*/15 * * * * /usr/bin/python3 /home/rez/.hermes/scripts/sentinel_health_sensor.py >> /home/rez/.hermes/logs/sentinel_health.log 2>&1
+*/15 * * * * /usr/bin/python3 /home/rez/.hermes/scripts/subscription_usage_sensor.py >> /home/rez/.hermes/logs/subscription_usage.log 2>&1
+*/15 * * * * /usr/bin/python3 /home/rez/projects/guy-in-the-van/fin/money_loop.py >> /home/rez/projects/guy-in-the-van/fin/money_loop.log 2>&1
+*/15 * * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/flock -n /tmp/kalshi_crypto_probe.lock /usr/bin/python3 -I kalshi_crypto_probe.py run >> /home/rez/.hermes/logs/kalshi_crypto_probe.log 2>&1
+*/15 * * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/flock -n /tmp/kalshi_lip_live.lock /usr/bin/python3 -I kalshi_lip_live.py >> /home/rez/.hermes/logs/kalshi_lip_live.log 2>&1
+*/20 * * * * /usr/bin/python3 /home/rez/projects/guy-in-the-van/fin/manager.py >> /home/rez/projects/guy-in-the-van/fin/manager.log 2>&1
+*/20 * * * * /usr/bin/python3 /home/rez/projects/guy-in-the-van/fin/reconcile.py >> /home/rez/projects/guy-in-the-van/fin/reconcile.log 2>&1
+*/20 * * * * /usr/bin/python3 /home/rez/projects/guy-in-the-van/fin/settle_live.py >> /home/rez/projects/guy-in-the-van/fin/manager.log 2>&1
+*/30 * * * * /usr/bin/bash /home/rez/.claude/skills/1password/scripts/fill_division_vault.sh >> /home/rez/.hermes/logs/fill_division.log 2>&1
+*/30 * * * * /usr/bin/python3 /home/rez/.hermes/scripts/x402_wallet_scoreboard.py >/dev/null 2>&1; /usr/bin/python3 /home/rez/.hermes/scripts/goal_loop_blockers.py >> /home/rez/.claude/goal-loop-logs/blockers.cron.log 2>&1
+# the execution report is the input of the stake verdict the crypto probe reads; nothing ran the verdict from 2026-11-18 to 11-23
+*/30 * * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I kalshi_crypto_execution.py >> /home/rez/.hermes/logs/kalshi_crypto_execution.log 2>&1 && /usr/bin/python3 -I -c "import sys; sys.path.insert(0,'.'); sys.argv=['markout_verdict.py','--live']; import markout_verdict as m; raise SystemExit(m.main())" >> /home/rez/.hermes/logs/markout_verdict.log 2>&1
+*/30 * * * * cd /home/rez/projects/x402-data-api && bash scripts/issue_reply_watch.sh >/dev/null 2>&1
+0 * * * * cd /home/rez/projects/x402-data-api && python3 scripts/uptime_probe.py --mode availability >/dev/null 2>&1
+10 6 * * * cd /home/rez/projects/x402-data-api && python3 scripts/uptime_probe.py --mode correctness >/dev/null 2>&1
+2-59/5 * * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I observers/kalshi_nearexpiry_orderbook_observer.py >> /home/rez/.claude/arb-loop-logs/kalshi_nearexpiry_orderbook.cron.log 2>&1
+0 */12 * * * cd /home/rez/projects/guy-in-the-van/fin && python3 pmperp_snapshot.py >> /home/rez/.hermes/logs/pmperp_snap.log 2>&1
+0 */6 * * * /usr/bin/python3 /home/rez/projects/guy-in-the-van/fin/manifold.py --place  >> /home/rez/projects/guy-in-the-van/fin/manifold.log 2>&1
+0 */6 * * * cd /home/rez/projects/guy-in-the-van/fin && python3 exp_cryptofund.py snap >> /home/rez/.hermes/logs/cryptofund_snap.log 2>&1
+0 0 1 * * find /home/rez/projects/meridian/logs -name "*.log" -mtime +30 -delete
+0 14 * * 1 cd /home/rez/projects/guy-in-the-van/fin && python3 /home/rez/projects/guy-in-the-van/fin/debate_decider.py >> /home/rez/projects/guy-in-the-van/fin/loop_decider.log 2>&1
+0 2 * * * /usr/local/bin/cleanup-runner-logs.sh >> /var/log/runner-cleanup.log 2>&1
+0 4 * * 0 cd /home/rez/.hermes/scripts && /usr/bin/python3 -I fs_governor.py scan >> /home/rez/.hermes/logs/fs_governor.log 2>&1 && /usr/bin/python3 -I fs_governor.py report >> /home/rez/.hermes/logs/fs_governor.log 2>&1
+0 6 * * * /usr/bin/python3 /home/rez/projects/guy-in-the-van/fin/calibrate.py >> /home/rez/projects/guy-in-the-van/fin/calibrate.log 2>&1
+0 7,19 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 /home/rez/projects/guy-in-the-van/fin/curate_top10.py >> /home/rez/projects/guy-in-the-van/fin/curate_top10.log 2>&1
+0 8 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 /home/rez/projects/guy-in-the-van/fin/loop_telemetry.py >> /home/rez/projects/guy-in-the-van/fin/loop_telemetry.log 2>&1
+10 6 * * * /usr/bin/python3 /home/rez/.claude/skills/1password/scripts/secrets_age_sensor.py >> /home/rez/.hermes/logs/secrets_age.log 2>&1 && /home/rez/.claude/skills/shared-sensor-store/scripts/hc_ping.sh secrets_age-sensor
+10 8 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I conviction.py >> /home/rez/projects/guy-in-the-van/fin/conviction.log 2>&1
+12 6 * * 0 cd /home/rez/projects/x402-data-api && python3 scripts/submit_worker_indexnow.py >> data/indexnow_worker.log 2>&1
+13 * * * * cd /home/rez/projects/assetfactory && /usr/bin/python3 scripts/revenue_sensor.py >> /home/rez/.hermes/logs/assetfactory_revenue_sensor.cron.log 2>&1
+15 */6 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 /home/rez/projects/guy-in-the-van/fin/idea_backtest.py --due >> /home/rez/projects/guy-in-the-van/fin/idea_backtest.log 2>&1
+15 20 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I loaders/crypto_options_skew.py >> /home/rez/projects/guy-in-the-van/fin/data/skew_snapshot.log 2>&1
+15 3 * * * /usr/bin/python3 /home/rez/.hermes/scripts/sync_rule_memories_to_division.py >> /home/rez/.hermes/logs/rule_memory_sync.cron.log 2>&1 && /home/rez/.claude/skills/shared-sensor-store/scripts/hc_ping.sh rule-memory-sync
+15 3 * * 1 PATH=/home/rez/.local/bin:/home/rez/bin:/usr/bin:/bin CLAUDE_CODE_OAUTH_TOKEN="$(cat $HOME/.claude/.oauth_token 2>/dev/null)" /usr/bin/python3 /home/rez/.hermes/scripts/judge_benchmark.py run --prompt-rev HEAD >> /home/rez/.hermes/logs/judge_benchmark.log 2>&1
+15,45 * * * * cd /home/rez/projects/x402-data-api && bash scripts/warm_thread_watch.sh >/dev/null 2>&1
+17 * * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/flock -n /tmp/kalshi_maker_paper.lock /usr/bin/python3 -I kalshi_maker_paper.py collect >> /home/rez/.hermes/logs/kalshi_maker_paper.log 2>&1
+17 * * * * cd /home/rez/projects/x402-data-api && ./scripts/embedder_release_watch.sh >/dev/null 2>&1
+17 */12 * * * cd /home/rez/projects/x402-data-api && python3 -I scripts/bazaar_discovery_sensor.py >> data/bazaar_discovery.log 2>&1
+17 * * * * /bin/bash /home/rez/.hermes/scripts/cbm_index_sweep.sh
+17 */6 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I forward_track_lighter_carry.py >> /home/rez/.claude/arb-loop-logs/lighter_carry_forward.cron.log 2>&1
+17 0,12 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I observers/deribit_gex_observer.py >> /home/rez/.claude/arb-loop-logs/deribit_gex_observer.cron.log 2>&1
+17 2 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I ostium_snapshot.py >> ostium_snapshot.log 2>&1
+*/5 * * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/flock -n /tmp/kalshi_clv_sensor.lock /usr/bin/python3 -I kalshi_clv_sensor.py >> /home/rez/.hermes/logs/kalshi_clv_sensor.log 2>&1
+20 */3 * * * /usr/bin/python3 /home/rez/projects/guy-in-the-van/fin/manifold.py --settle >> /home/rez/projects/guy-in-the-van/fin/manifold.log 2>&1
+20 */3 * * * cd /home/rez/projects/x402-data-api && /usr/bin/python3 scripts/payer_bar_sensor.py >> /home/rez/.hermes/logs/x402_payer_bar.cron.log 2>&1
+20 4 * * * /usr/bin/python3 /home/rez/.hermes/scripts/improvement_ledger.py review >> /home/rez/.hermes/logs/improvement_ledger.log 2>&1
+20 6 * * * /usr/bin/python3 /home/rez/.claude/skills/1password/scripts/secret_hygiene_sensor.py >> /home/rez/.hermes/logs/secret_hygiene.log 2>&1
+20 6 * * * cd /home/rez/projects/x402-data-api && bash scripts/status_publish.sh >> data/status_publish.log 2>&1
+20 8 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I promotion_state.py >> /home/rez/.hermes/logs/promotion_state.log 2>&1
+23 */6 * * * /usr/bin/python3 /home/rez/.hermes/scripts/gmail_mcp_health_sensor.py >> /home/rez/.hermes/logs/gmail_mcp_health.log 2>&1
+23 */8 * * * /home/rez/.claude/skills/1password/scripts/op_run_launcher.sh /home/rez/projects/x402-data-api/.op.env -- python3 -I /home/rez/projects/x402-data-api/scripts/onchain_demand_by_lane.py --max-competitors 115 >> /home/rez/projects/x402-data-api/data/onchain_demand_lane.log 2>&1
+23 0,12 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I observers/deribit_rr_observer.py >> /home/rez/.claude/arb-loop-logs/deribit_rr_observer.cron.log 2>&1
+23 6 * * * /usr/bin/bash /home/rez/projects/x402-data-api/scripts/test_money_loop.sh >> /home/rez/.claude/goal-loop-logs/money_loop_harness.cron.log 2>&1
+25 */3 * * * cd /home/rez/projects/x402-data-api && /usr/bin/python3 scripts/bazaar_listing_health.py >> /home/rez/.hermes/logs/x402_bazaar_index.cron.log 2>&1
+25 */6 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I conviction.py >> /home/rez/projects/guy-in-the-van/fin/conviction.log 2>&1
+25 */6 * * * cd /home/rez/projects/x402-data-api && python3 -I scripts/price_consistency_sensor.py >> data/price_consistency.log 2>&1
+25 6 * * * cd /home/rez/projects/x402-data-api && python3 -I scripts/fiat_revenue_oracle.py >> /home/rez/.hermes/logs/fiat_oracle.log 2>&1
+25 6,18 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I forward_track_kalshi_equity_perp_carry.py >> /home/rez/.claude/arb-loop-logs/kalshi_equity_perp_carry_forward.cron.log 2>&1
+3 * * * * /usr/bin/python3 /home/rez/.hermes/scripts/op_budget_sensor.py >> /home/rez/.hermes/logs/op_budget.log 2>&1
+30 */3 * * * /usr/bin/python3 /home/rez/.hermes/scripts/x402_demand_scan.py >> /home/rez/.hermes/logs/x402_landscape.cron.log 2>&1
+30 6 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 /home/rez/projects/guy-in-the-van/fin/calibrate_rank.py >> /home/rez/projects/guy-in-the-van/fin/calibrate_rank.log 2>&1
+30 7 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 forward_track_carry_basket.py >> /home/rez/.claude/arb-loop-logs/carry_forward.cron.log 2>&1
+30 9 */2 * * cd /home/rez/projects/kalshi-edge && /usr/bin/python3 -I edge_freshness_check.py >> /home/rez/.hermes/logs/kalshi_edge_freshness.log 2>&1
+33 */6 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I scripts/kalshi_parlay_snapshot.py >> /home/rez/.claude/arb-loop-logs/kalshi_parlay_snapshot.cron.log 2>&1
+33 */6 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I scripts/limitless_flb_observer_c219.py >> /home/rez/.claude/arb-loop-logs/limitless_flb_observer.cron.log 2>&1
+33 */6 * * * cd /home/rez/projects/x402-data-api && python3 -I scripts/bazaar_example_drift.py >> data/bazaar_drift.log 2>&1
+33 9 * * 1 /home/rez/.hermes/scripts/sentinel_rubric_refresh.sh >/dev/null 2>&1
+*/30 * * * * /usr/bin/python3 /home/rez/.hermes/scripts/kalshi_balance_sensor.py >> /home/rez/.hermes/logs/kalshi_balance.log 2>&1
+35 5 * * * cd /home/rez/projects/x402-data-api && python3 -I scripts/bazaar_demand_sensor.py >> /home/rez/.hermes/logs/bazaar_demand.log 2>&1
+35 7 * * * /usr/bin/python3 -I /home/rez/projects/x402-data-api/scripts/skills_index_sensor.py >> /home/rez/.hermes/logs/skills_index.log 2>&1 # skills.sh discoverability leading-sensor
+37 7,15,23 * * * /usr/bin/bash /home/rez/.hermes/scripts/book_library_cron.sh >> /home/rez/.hermes/logs/book_library.log 2>&1
+40 */6 * * * cd /home/rez/projects/x402-data-api && bash scripts/provenance_publish.sh >> data/provenance_publish.log 2>&1
+40 6 * * * cd /home/rez/projects/x402-data-api && python3 -I scripts/gen_token_scorecards.py --publish --cap 3 >> data/token_scorecards.log 2>&1
+40 6,14,22 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I forward_track_kalshi_perp_carry.py >> /home/rez/.claude/arb-loop-logs/kalshi_perp_carry_forward.cron.log 2>&1
+40 8 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 /home/rez/projects/guy-in-the-van/fin/backtest_agent.py --due --max 4 >> /home/rez/projects/guy-in-the-van/fin/backtest_agent.log 2>&1
+40 9 * * 1 /usr/bin/python3 /home/rez/.hermes/scripts/sentinel_adversarial_validation.py --sensor >> /home/rez/.hermes/logs/sentinel_adv_validation.log 2>&1
+41 * * * * /usr/bin/python3 /home/rez/.hermes/scripts/cf_usage_sensor.py >> /home/rez/.hermes/logs/cf_usage.log 2>&1
+41 */3 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 polymarket_divergence_sensor.py >> /home/rez/.hermes/logs/polymarket_divergence.log 2>&1
+47 */6 * * * cd /home/rez/projects/x402-data-api && /usr/bin/python3 -I scripts/surface_demand_alignment_sensor.py >> /home/rez/.hermes/logs/x402_surface_alignment.log 2>&1
+47 5 * * * /usr/bin/bash /home/rez/.hermes/scripts/test_hardening.sh >> /home/rez/.claude/goal-loop-logs/test_hardening.cron.log 2>&1
+48 */6 * * * /home/rez/.claude/skills/1password/scripts/op_run_launcher.sh /home/rez/projects/x402-data-api/.op.env -- python3 -I /home/rez/projects/x402-data-api/scripts/buyer_demand_intel.py 336 >> /home/rez/projects/x402-data-api/data/buyer_intel.log 2>&1
+5 * * * * cd /home/rez/projects/x402-data-api && python3 scripts/status_report.py >/dev/null 2>&1
+5 4 * * * /usr/bin/python3 /home/rez/.hermes/scripts/access_inventory.py >> /home/rez/.hermes/logs/access_inventory.log 2>&1
+50 4 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I conviction.py >> /home/rez/projects/guy-in-the-van/fin/conviction.log 2>&1 && /usr/bin/python3 -I arb_steering.py >> /home/rez/projects/guy-in-the-van/fin/conviction.log 2>&1
+50 5,13,21 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I forward_track_pacifica_carry.py >> /home/rez/.claude/arb-loop-logs/pacifica_carry_forward.cron.log 2>&1
+53 4 * * * /usr/bin/bash /home/rez/.hermes/scripts/context_packs_arb.sh >> /home/rez/.hermes/logs/context_packs_arb.log 2>&1
+58 */6 * * * cd /home/rez/projects/x402-data-api && python3 -I scripts/competitor_buyer_targeting.py >> data/competitor_targeting.log 2>&1
+7 * * * * /home/rez/.hermes/scripts/self_heal_escalate.sh --selftest >> /home/rez/.claude/goal-loop-logs/escalation_selftest.cron.log 2>&1
+7 * * * * /usr/bin/python3 /home/rez/.claude/skills/shared-sensor-store/scripts/project_liveness_detect.py >> /home/rez/.hermes/logs/project_liveness.log 2>&1
+7 * * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I observers/hibachi_funding_observer.py >> /home/rez/.claude/arb-loop-logs/hibachi_funding_observer.cron.log 2>&1
+7 */12 * * * cd /home/rez/projects/x402-data-api && GH_TOKEN=$(gh auth token 2>/dev/null) python3 -I scripts/consumer_stale_pin_sensor.py >> data/consumer_stale_pins.log 2>&1
+7 */12 * * * cd /home/rez/projects/x402-data-api && python3 -I scripts/buyer_intent_scanner.py >> data/buyer_intent_scan.log 2>&1
+7 8 * * 1 /usr/bin/bash /home/rez/.hermes/scripts/news_beat.sh
+7,27,47 * * * * /usr/bin/python3 -I /home/rez/.hermes/scripts/x402_revenue_sensor.py >> /home/rez/.hermes/logs/x402_revenue_sensor.cron.log 2>&1
+9 6 * * * cd /home/rez/projects/assetfactory && /usr/bin/python3 scripts/run_freshness.py >> /home/rez/.hermes/logs/assetfactory_freshness.log 2>&1
+29 0,12 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I observers/deribit_vts_observer.py >> /home/rez/.claude/arb-loop-logs/deribit_vts_observer.cron.log 2>&1
+41 0,6,12,18 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I observers/grvt_commodity_book_depth.py >> /home/rez/.claude/arb-loop-logs/grvt_commodity_book_depth.cron.log 2>&1
+*/20 * * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/flock -n /tmp/trade_executor.lock /usr/bin/python3 -I trade_executor.py >> /home/rez/.hermes/logs/trade_executor.log 2>&1
+30 6 * * * cd /home/rez/projects/x402-data-api && /usr/bin/python3 -I scripts/seo_indexation_sensor.py >> /home/rez/.hermes/logs/x402_seo_indexation.cron.log 2>&1
+# KYB demand KV daily archive (cached op launcher) — freezes exposure events before 48h TTL; Dec-11 judge input. Builder, kyb-existing-listing-acquisition-20261113.
+20 0,12 * * * cd /home/rez/projects/assetfactory/workers/kyb-mcp && /home/rez/.claude/skills/1password/scripts/op_run_launcher.sh /home/rez/projects/assetfactory/workers/kyb-mcp/.op.env -- /home/rez/.local/bin/node scripts/archive_demand.mjs --cron >> /home/rez/.hermes/logs/kyb_demand_archive.log 2>&1
+# listed-options VRP rail: emit the proven gold-VRP entry signal hourly (fin venv)
+#PAUSED-2026-11-19 (no listed-options venue yet; re-enable when one exists) 7 * * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/flock -n /tmp/vrp_signal_emitter.lock /home/rez/projects/guy-in-the-van/.venv/bin/python vrp_signal_emitter.py >> /home/rez/.hermes/logs/vrp_signal_emitter.log 2>&1
+# listed-options VRP rail: the execution probe (DRY-RUN until Rez funds+arms; midas venv for the broker boundary)
+#PAUSED-2026-11-19 (no listed-options venue yet; re-enable when one exists) */20 * * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/flock -n /tmp/listed_options_probe.lock /home/rez/projects/midas/.venv/bin/python listed_options_probe.py >> /home/rez/.hermes/logs/listed_options_probe.log 2>&1
+# KYB Dec-11 judge packet refresh (reads daily archives + census -> kyb_dec11_judge_packet.json). Read-only synthesis; keeps the judge input current to 2026-12-11. Marketing, kyb-existing-listing-acquisition-20261113.
+25 0,12 * * * cd /home/rez/projects/assetfactory/docs/kyb-examples && /usr/bin/python3 -I build_dec11_packet.py >> /home/rez/.hermes/logs/kyb_dec11_packet.log 2>&1
+*/5 * * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/flock -n /tmp/run_emitters.lock /usr/bin/python3 -I run_emitters.py >> /home/rez/.hermes/logs/run_emitters.log 2>&1
+11 * * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I observers/coinbase_cde_funding_observer.py >> /home/rez/.claude/arb-loop-logs/coinbase_cde_funding_observer.cron.log 2>&1
+# forward records for kalshi-cpi-nowcast-gap and gdpnow-kalshi-gdp-gap (both waiting for an order source); stopped accruing 2026-11-18, nothing scheduled them
+13 7,19 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I observers/kalshi_cpi_nowcast_observer.py >> /home/rez/.claude/arb-loop-logs/kalshi_cpi_nowcast_observer.cron.log 2>&1
+19 7,19 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/python3 -I observers/kalshi_gdpnow_nowcast_observer.py >> /home/rez/.claude/arb-loop-logs/kalshi_gdpnow_nowcast_observer.cron.log 2>&1
+# Tape of newly settled women's college games for the measured idea's markouts (owner session 2026-11-25; bounded, public data)
+47 */3 * * * /usr/bin/flock -n /tmp/kalshi_measured_tape_sync.lock /home/rez/projects/guy-in-the-van/fin/kalshi_measured_tape_sync.sh
+# Parlay requests: 3-minute read-only sample each hour, and outcomes joined every 3 hours (EDGE_PLAN_20261125.md sheet 1; owner session 2026-11-25)
+13 * * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/flock -n /tmp/kalshi_parlay_rfq.lock /usr/bin/timeout 300 /usr/bin/python3 -I observers/kalshi_parlay_rfq_recorder.py --minutes 3 --out /home/rez/.hermes/data/kalshi_parlay_rfq >> /home/rez/.hermes/logs/kalshi_parlay_rfq.log 2>&1
+29 */3 * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/flock -n /tmp/kalshi_parlay_settle.lock /usr/bin/timeout 1500 /usr/bin/python3 -I kalshi_parlay_replay.py --data /home/rez/.hermes/data/kalshi_parlay_rfq --settle >> /home/rez/.hermes/logs/kalshi_parlay_rfq.log 2>&1
+# Reading calls: score settled calls and publish the wrong-rate (WIN_PLAN_20261125.md bet 1; owner session 2026-11-25)
+41 */2 * * * cd /home/rez/projects/guy-in-the-van && /usr/bin/flock -n /tmp/kalshi_reading_calls.lock /usr/bin/timeout 600 /bin/sh -c '/usr/bin/python3 -I fin/kalshi_reading_calls.py --calls /home/rez/.hermes/data/kalshi_knowable/reading_calls.jsonl --score; /usr/bin/python3 -I fin/kalshi_reading_calls.py --calls /home/rez/.hermes/data/kalshi_knowable/reading_calls.jsonl --report' >> /home/rez/.hermes/logs/kalshi_reading_calls.log 2>&1
+8-59/15 * * * * cd /home/rez/projects/guy-in-the-van/fin && /usr/bin/flock -n /tmp/kalshi_touch_terminal_lock.lock /usr/bin/timeout 180 /usr/bin/python3 -I observers/kalshi_touch_terminal_lock_observer.py --out /home/rez/.hermes/data/kalshi_touch_terminal_lock >> /home/rez/.hermes/logs/kalshi_touch_terminal_lock.log 2>&1
