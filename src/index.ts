@@ -81,6 +81,7 @@ import { PROVENANCE_SNAPSHOT } from "./provenance_snapshot.ts";
 
 import { reserveTrial, releaseTrial, reserveAiPreview, type FreeTrialEnv } from "./free_trial_budget.ts";
 import { guardFreePreview, FREE_MCP_TOOLS } from "./free_preview_guard.ts";
+import { withPublicCache } from "./public_response_cache.ts";
 
 export type Env = FreeTrialEnv & {
   PAY_TO: string;
@@ -1303,6 +1304,10 @@ app.use("*", async (c, next) => {
   const denied = await guardFreePreview(c.req.raw, c.env);
   if (denied) return denied;
   await next();
+});
+app.use("*", async (c, next) => {
+  const cache = (globalThis as {caches?: {default: Cache}}).caches?.default;
+  c.res = await withPublicCache(c.req.raw, async () => { await next(); return c.res; }, cache);
 });
 
 // Own-zone self-dispatch. A Worker subrequest to another Cloudflare-fronted host
@@ -4508,10 +4513,11 @@ app.get("/crypto/funding/preview", async (c) => {
   // No ?limit= → the unchanged top-1 teaser (what catalogs/marketing link).
   if (!limitParam) {
     try {
-      const all = await fetchFundingRates(20);
+      let totalAvailable = 0;
+      const all = await fetchFundingRates(1, count => { totalAvailable = Math.min(count, 20); });
       return c.json({
-        preview: all.slice(0, 1),
-        total_available: all.length,
+        preview: all,
+        total_available: totalAvailable,
         note: "Free top-1 sample. Pass ?limit=20 to pull the FULL ranked feed + arb verdict free (3/IP/day), or GET /crypto/funding?limit=20 ($0.004) — ranked 6-venue Binance+Bybit+OKX+Hyperliquid+dYdX+Gate funding + per-venue open interest + an OI-weighted CEX↔DEX arb verdict (thin-book venues screened out so the best long/short is executable), keyless x402 on Base.",
       });
     } catch (e) {
@@ -4621,10 +4627,9 @@ app.get("/pm/markets/preview", async (c) => {
   // No query/limit → the unchanged top-1 teaser (what catalogs/marketing link).
   if (!hasQuery) {
     try {
-      const all = await fetchPolymarketMarkets(undefined, 20);
+      const sample = await fetchPolymarketPreview();
       return c.json({
-        preview: all.slice(0, 1),
-        total_available: all.length,
+        ...sample,
         note: "Free top-1 sample. Pass ?query=<kw> or ?limit= to pull the FULL ranked market list free (3/IP/day), or GET /pm/markets?query=&limit=20 ($0.005) — up to 100 markets ranked by volume24hr, with bestBid/bestAsk/spread, clobTokenIds, and category tags, keyless x402 on Base.",
       });
     } catch (e) {
@@ -8596,6 +8601,7 @@ app.get("/enrich/domain/preview", async (c) => {
 // ---------------------------------------------------------------------------
 
 interface GammaMarket {
+  id?: string;
   question?: string;
   slug?: string;
   outcomes?: string;
@@ -8677,6 +8683,50 @@ async function fetchMarketTags(fetchLimit: number): Promise<Map<string, string[]
   return tagMap;
 }
 
+function normalizeGammaMarket(m: GammaMarket, tagMap: Map<string, string[]>): PolymarketMarket {
+  return {
+    question: m.question ?? "",
+    slug: m.slug ?? "",
+    outcomes: parseJsonArray<string>(m.outcomes),
+    outcomePrices: parseJsonArray<string>(m.outcomePrices).map((p) => parseFloat(p)),
+    volume: m.volumeNum ?? 0,
+    volume24hr: m.volume24hr ?? 0,
+    volume1wk: m.volume1wk ?? 0,
+    liquidity: m.liquidityNum ?? 0,
+    endDate: m.endDate ?? null,
+    active: m.active ?? false,
+    bestBid: m.bestBid ?? null,
+    bestAsk: m.bestAsk ?? null,
+    spread: m.spread ?? null,
+    oneDayPriceChange: m.oneDayPriceChange ?? null,
+    clobTokenIds: parseJsonArray<string>(m.clobTokenIds),
+    conditionId: m.conditionId ?? null,
+    tags: (m.conditionId && tagMap.get(m.conditionId)) || [],
+  };
+}
+
+async function fetchPolymarketPreview(): Promise<{preview: PolymarketMarket[]; total_available: number}> {
+  // Keep the same top-20 availability count, but enrich only the returned row.
+  // Direct market tags avoid downloading up to 60 nested event documents.
+  const res = await fetch(`${POLYMARKET_URL}?closed=false&limit=20&order=volume24hr&ascending=false`, {headers: {accept: "application/json"}});
+  if (!res.ok) throw new Error(`Polymarket upstream error: ${res.status}`);
+  const raw = await res.json() as GammaMarket[];
+  if (!Array.isArray(raw)) throw new Error("Polymarket returned malformed markets");
+  const first = raw[0];
+  if (!first) return {preview: [], total_available: 0};
+  const tagMap = new Map<string, string[]>();
+  if (first.id && /^\d+$/.test(first.id) && first.conditionId) {
+    try {
+      const tags = await fetch(`${POLYMARKET_URL}/${first.id}/tags`, {headers: {accept: "application/json"}});
+      if (tags.ok) {
+        const values = await tags.json() as {label?: string}[];
+        if (Array.isArray(values)) tagMap.set(first.conditionId, values.map(t => t.label).filter((v): v is string => typeof v === "string" && Boolean(v)));
+      }
+    } catch { /* Optional tag enrichment; never fabricate categories. */ }
+  }
+  return {preview: [normalizeGammaMarket(first, tagMap)], total_available: raw.length};
+}
+
 // The Gamma /markets endpoint has no server-side keyword search, so when a
 // query is given we pull the top markets by volume24hr and filter client-side.
 async function fetchPolymarketMarkets(
@@ -8695,25 +8745,7 @@ async function fetchPolymarketMarkets(
   }
   const raw = (await res.json()) as GammaMarket[];
 
-  const normalized: PolymarketMarket[] = raw.map((m) => ({
-    question: m.question ?? "",
-    slug: m.slug ?? "",
-    outcomes: parseJsonArray<string>(m.outcomes),
-    outcomePrices: parseJsonArray<string>(m.outcomePrices).map((p) => parseFloat(p)),
-    volume: m.volumeNum ?? 0,
-    volume24hr: m.volume24hr ?? 0,
-    volume1wk: m.volume1wk ?? 0,
-    liquidity: m.liquidityNum ?? 0,
-    endDate: m.endDate ?? null,
-    active: m.active ?? false,
-    bestBid: m.bestBid ?? null,
-    bestAsk: m.bestAsk ?? null,
-    spread: m.spread ?? null,
-    oneDayPriceChange: m.oneDayPriceChange ?? null,
-    clobTokenIds: parseJsonArray<string>(m.clobTokenIds),
-    conditionId: m.conditionId ?? null,
-    tags: (m.conditionId && tagMap.get(m.conditionId)) || [],
-  }));
+  const normalized = raw.map(m => normalizeGammaMarket(m, tagMap));
 
   const filtered = query
     ? normalized.filter((m) => m.question.toLowerCase().includes(query.toLowerCase()))
@@ -9085,7 +9117,7 @@ async function fetchDydxFunding(coin: string): Promise<number | null> {
   }
 }
 
-async function fetchFundingRates(limit: number): Promise<FundingRate[]> {
+async function fetchFundingRates(limit: number, reportAvailable?: (count: number) => void): Promise<FundingRate[]> {
   const res = await fetch("https://api.hyperliquid.xyz/info", {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
@@ -9121,6 +9153,7 @@ async function fetchFundingRates(limit: number): Promise<FundingRate[]> {
     });
   });
 
+  reportAvailable?.(hlRates.length);
   hlRates.sort((a, b) => b.dayNtlVlm - a.dayNtlVlm);
   const top = hlRates.slice(0, limit);
 
@@ -9395,23 +9428,27 @@ async function fetchDefiYields(
   }
   const raw = (await res.json()) as { status: string; data: DefiLlamaPool[] };
 
-  const normalized: YieldPool[] = raw.data.map(normalizeDefiLlamaPool);
+  return selectDefiYields(raw.data, limit, project, chain, stableOnly, sort);
+}
 
+// Rank/filter the raw rows first. Normalizing the entire upstream universe
+// allocated thousands of objects even for a one-pool preview or verdict.
+export function selectDefiYields(
+  pools: DefiLlamaPool[], limit: number, project: string | undefined,
+  chain: string | undefined, stableOnly: boolean, sort: "tvl" | "risk_adjusted" = "tvl",
+): YieldPool[] {
   const wantChain = resolveChainAlias(chain ?? "");
-  const filtered = normalized.filter((p) => {
+  const filtered = pools.filter(p => {
     if (project && !matchesProjectFamily(p.project, project)) return false;
     if (wantChain && p.chain.toLowerCase() !== wantChain) return false;
     if (stableOnly && !p.stablecoin) return false;
     return true;
   });
-
-  const sorted = filtered.sort((a, b) =>
-    sort === "risk_adjusted"
-      ? (b.risk_adjusted_apy ?? -Infinity) - (a.risk_adjusted_apy ?? -Infinity)
-      : (b.tvlUsd ?? 0) - (a.tvlUsd ?? 0),
-  );
-
-  return sorted.slice(0, limit);
+  const riskAdjusted = (p: DefiLlamaPool) => p.apy != null && p.sigma ? p.apy / p.sigma : -Infinity;
+  filtered.sort((a, b) => sort === "risk_adjusted"
+    ? riskAdjusted(b) - riskAdjusted(a)
+    : (b.tvlUsd ?? 0) - (a.tvlUsd ?? 0));
+  return filtered.slice(0, limit).map(normalizeDefiLlamaPool);
 }
 
 app.get("/defi/yields", async (c) => {
@@ -22944,7 +22981,7 @@ const mcpHandler = createMcpHandler(() => {
     },
     async () => {
       try {
-        const all = await fetchFundingRates(20);
+        const all = await fetchFundingRates(1);
         const result = {
           preview: all.slice(0, 1),
           note: "Free sample. Full data via the paid crypto_funding tool or GET /crypto/funding ($0.004).",
@@ -23022,10 +23059,9 @@ const mcpHandler = createMcpHandler(() => {
     },
     async () => {
       try {
-        const all = await fetchPolymarketMarkets(undefined, 20);
+        const sample = await fetchPolymarketPreview();
         const result = {
-          preview: all.slice(0, 1),
-          total_available: all.length,
+          ...sample,
           note: "Free sample. Full data via the paid pm_markets tool or GET /pm/markets ($0.005).",
         };
         return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
