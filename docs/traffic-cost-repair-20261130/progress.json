@@ -2,15 +2,19 @@
   "started_at": "2026-11-30T03:49:37.484740+00:00",
   "scope": "Approved five-step traffic-cost plan",
   "stages": {
-    "monitoring": "installed_hourly_availability_daily_correctness",
-    "status_truthfulness": "implemented_tests_passed_pending_live_consumer_check",
-    "analytics": "pending",
-    "free_request_controls": "pending",
-    "selective_cache_and_measurement": "pending"
+    "monitoring": "installed_and_live_verified",
+    "status_truthfulness": "installed_and_live_verified",
+    "analytics": "installed_and_live_verified",
+    "free_request_controls": "installed_and_live_verified",
+    "selective_cache_and_measurement": "installed_and_live_verified"
   },
   "quota_notice": "Exact Cloudflare quota not yet supplied; do not claim quota problem resolved",
-  "rollout": "One full day observation per installed stage; rollback separately",
+  "rollout": "Rez waived full-day gates and approved sequential deployment with live checks. All stages installed; daily usage measurement continues.",
   "monitoring_installed_at": "2026-11-30T03:51:01.203470+00:00",
   "monitoring_tests": "5 pytest checks and 13 existing correctness checks passed",
-  "monitoring_observe_until": "2026-12-01T03:51:01.203479+00:00"
+  "updated_at": "2026-11-30T05:14:49.825938+00:00",
+  "installation_receipt": "installation-receipt.json",
+  "code_commit": "ff29ebb7c558f2ec216121b7d8dcc252be5f9c34",
+  "checks": "All three GitHub workflows passed; deployment artifact confirms all nine correctness checks true. Historical yield availability warning remains.",
+  "remaining_measurement": "Production usage savings and long-term reliability are not yet established; one daily analytics snapshot installed and executed successfully."
 }
