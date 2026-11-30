@@ -165,7 +165,7 @@ function installFetchStub() {
     if (u.includes("/supported")) {
       return new Response(
         JSON.stringify({
-          kinds: [{ x402Version: 2, scheme: "exact", network: "eip155:8453" }],
+          kinds: ["eip155:8453", "eip155:137", "eip155:42161"].map(network => ({ x402Version: 2, scheme: "exact", network })),
           extensions: [],
           signers: {},
         }),
@@ -329,7 +329,7 @@ async function testNoCounterDegrades() {
 
 // 6. /metrics endpoint is gate-bypassed and aggregate-only (no PAY_TO/keys).
 async function testMetricsEndpointGateBypassed() {
-  const ENV = { ...BASE_ENV, CACHE: makeFakeKV() };
+  const ENV = { ...BASE_ENV, CACHE: makeFakeKV(), USAGE_COUNTER: makeFakeDONamespace(new Map()) };
 
   // No rapidapi secret, no api key, no x402 payment, no well-known path —
   // must still be 200.

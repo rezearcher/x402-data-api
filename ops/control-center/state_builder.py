@@ -222,7 +222,9 @@ def revenue(cfg: dict) -> dict:
         b = _safe(lambda: json.loads(_read(revdir / "fiat_latest.json")), {})
         bfiat = b.get("total_gross_usd")
         if bfiat is None:
-            bfiat = (b.get("fiat") or {}).get("total_gross_usd", 0.0)
+            bfiat = (b.get("fiat") or {}).get("total_gross_usd")
+        if b.get("status") != "ok":
+            bfiat = None
         return {
             "line_a_balance_usdc": a.get("balance_usdc"),
             "line_a_external_usdc": a.get("total_external_usdc"),
@@ -230,6 +232,8 @@ def revenue(cfg: dict) -> dict:
             "line_a_delta": a.get("balance_delta_since_last"),
             "line_a_first_dollar": a.get("first_dollar_seen"),
             "line_b_fiat_usd": bfiat,
+            "line_b_status": b.get("status", "unknown"),
+            "line_b_source_as_of": b.get("source_as_of"),
         }
     # generic chain: read its oracle_file. A chain with NO oracle (or an unreadable one, or one that
     # carries no balance key) has NO earnings figure: report None + the reason, never a fabricated 0.

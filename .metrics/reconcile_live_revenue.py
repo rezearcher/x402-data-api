@@ -36,31 +36,11 @@ WHY THE ORGANIC TERM MOVED OFF scan_state.json
   latest.json.total_external_usdc is the sanctioned fix; the probe-check rewire is a
   board-policy dead end (t_fad358a7 archived, t_b8b2e3ef blocked as a KILL card).
 
-DEGRADE-OPEN DISCIPLINE (and its one real limit)
-  A fiat read failure — timeout, non-200, bad JSON, missing or non-numeric key — yields
-  fiat_gross_usd=0 and the run still succeeds. A Stripe or Worker hiccup must never blind
-  the x402 rail. The cost is that a 0 is ambiguous: "no sales yet" and "could not read"
-  are the same number. The endpoint makes this worse, not better: `getFiatMetrics`
-  swallows its own throw into zeros (src/usage.ts:490-515) and the handler's `degraded`
-  flag covers only metrics/net_external, not fiat (src/index.ts:567), so a fiat-only
-  failure is invisible server-side. We therefore cannot detect it — but we can refuse to
-  hide it: every run records the read outcome on stdout (`fiat_status=`) and in
-  `.revenue_usd_corrected_status.json`, so a human or QA can tell a genuine zero from an
-  unread one (see known-issue 1 in docs/findings/x402_fiat_api.md).
+FAILURE AND FRESHNESS CONTRACT
+  Both rails must be available before replacing the last good total. Fiat snapshots
+  must carry a timezone-aware as_of within one hour plus five minutes of tolerance.
+  Public query parameters cannot request a rebuild. Failed reads remain unknown.
 
-  Deliberate asymmetry between the two rails:
-    * fiat failure  -> degrade to 0 and keep going. Safe direction: this gates a
-      `>= 1.0` milestone, so understating can only DELAY a MET, never false-trigger one.
-    * organic failure -> preserve the last good metric and do NOT refresh the timestamp,
-      so milestone.sh ages into STALE ("producer may be dead") instead of reporting a
-      fabricated 0 as current reality.
-
-EXIT CODES
-  0 always. This is a cron producer: a non-zero exit gets a value discarded or a cron
-  mailer tripped, and a missing metric is strictly worse than a flagged one. Problems are
-  reported on stdout/stderr and in the status sidecar.
-
-USAGE
   python3 .metrics/reconcile_live_revenue.py                    # read live, persist
   python3 .metrics/reconcile_live_revenue.py --dry-run          # read live, print only
   python3 .metrics/reconcile_live_revenue.py --dry-run --mock-fiat-usd 1.5
@@ -74,6 +54,9 @@ import argparse
 import json
 import os
 import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from metrics_freshness import check_metrics_snapshot
 import time
 import urllib.error
 import urllib.parse
@@ -107,6 +90,8 @@ USER_AGENT = "x402-data-api-revenue-reconciler/1.0"
 
 # ── Formatting / IO helpers ────────────────────────────────────────────────────
 def fmt_usd(value):
+    if value is None:
+        return "unknown"
     """Render a USD amount as a clean decimal string: no exponent, no trailing zeros."""
     if value == 0:
         return "0"
@@ -177,7 +162,7 @@ def read_organic(path=None):
 
 
 # ── Rail 2: Stripe fiat, live from the Worker ──────────────────────────────────
-def read_fiat(url=None, timeout=None, cache_bust=True):
+def read_fiat(url=None, timeout=None, cache_bust=False):
     """Read fiat.total_gross_usd from the live /metrics endpoint. -> (usd, status, detail).
 
     status: "ok" | "unavailable:<reason>" — every failure path returns 0.0, never raises.
@@ -186,14 +171,8 @@ def read_fiat(url=None, timeout=None, cache_bust=True):
     """
     url = DEFAULT_METRICS_URL if url is None else url
     timeout = DEFAULT_TIMEOUT_S if timeout is None else timeout
-    detail: dict = {"cache_busted": bool(cache_bust)}
-
-    if cache_bust:
-        # The edge caches a healthy body for 3600 s. Bypass it: the whole point of this
-        # producer is to see a fiat dollar within one cron window, not within an hour of
-        # someone's TTL expiring. ~96 DO reads/day at a 15-min cadence is negligible.
-        sep = "&" if urllib.parse.urlparse(url).query else "?"
-        url = f"{url}{sep}cb={time.time_ns()}"
+    detail: dict = {"cache_busted": False, "freshness_contract": "as_of <= 3900 seconds"}
+    # cache_bust retained as a compatibility argument, never a public bypass.
     detail["url"] = url
 
     req = urllib.request.Request(
@@ -236,6 +215,10 @@ def read_fiat(url=None, timeout=None, cache_bust=True):
     usd = _finite_usd(raw)
     if usd is None:
         return 0.0, "unavailable:bad_total_gross_usd", dict(detail, error=f"total_gross_usd={raw!r}")
+    freshness = check_metrics_snapshot(doc)
+    detail["source_as_of"] = doc.get("as_of")
+    if freshness != "ok":
+        return 0.0, freshness, detail
     return round(usd, 6), "ok", detail
 
 
@@ -261,8 +244,8 @@ def build_parser():
                    help=f"fiat endpoint (default: {DEFAULT_METRICS_URL})")
     p.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_S,
                    help=f"fiat HTTP timeout in seconds (default: {DEFAULT_TIMEOUT_S:g})")
-    p.add_argument("--no-cache-bust", dest="cache_bust", action="store_false",
-                   help="send the plain URL and accept a body up to the 1h edge TTL old")
+    p.add_argument("--no-cache-bust", dest="cache_bust", action="store_false", default=False,
+                   help="compatibility flag; all reads now validate the cached snapshot timestamp")
     p.add_argument("--json", action="store_true",
                    help="emit the full status document as JSON on stdout")
     return p
@@ -303,7 +286,7 @@ def main(argv=None):
             url=args.metrics_url, timeout=args.timeout, cache_bust=args.cache_bust
         )
 
-    corrected = round(organic_usd + fiat_usd, 6)
+    corrected = round(organic_usd + fiat_usd, 6) if fiat_status in ("ok", "mock") and organic_status in ("ok", "mock") else None
 
     # ── Persist? ──────────────────────────────────────────────────────────────
     persist = not dry_run
@@ -314,13 +297,15 @@ def main(argv=None):
         # Preserve last good + let the timestamp age into STALE. Writing 0 here would
         # report a fabricated flat line as current reality.
         persist, persist_blocker = False, f"organic input {organic_status}"
+    elif fiat_status != "ok":
+        persist, persist_blocker = False, f"fiat input {fiat_status}"
 
     status_doc = {
         "assessed_at": _now_iso(),
         "revenue_usd_corrected": corrected,
-        "components": {"organic_x402_usdc": organic_usd, "fiat_gross_usd": fiat_usd},
+        "components": {"organic_x402_usdc": organic_usd, "fiat_gross_usd": fiat_usd if fiat_status in ("ok", "mock") else None},
         "organic": dict(organic_detail, status=organic_status, usd=organic_usd),
-        "fiat": dict(fiat_detail, status=fiat_status, usd=fiat_usd),
+        "fiat": dict(fiat_detail, status=fiat_status, usd=fiat_usd if fiat_status in ("ok", "mock") else None),
         "dry_run": dry_run,
         "mocked": mocked,
         "persisted": persist,
@@ -333,6 +318,7 @@ def main(argv=None):
         _atomic_write(paths["gap_ts"], f"{int(time.time())}\n")
         _atomic_write(paths["repo_metric"], f"{fmt_usd(corrected)}\n")
         _atomic_write(paths["repo_ts"], f"{int(time.time())}\n")
+    if not dry_run and not mocked:
         _atomic_write(paths["gap_status"], json.dumps(status_doc, indent=2) + "\n")
 
     if args.json:
@@ -340,7 +326,7 @@ def main(argv=None):
     else:
         print(f"revenue_usd_corrected={fmt_usd(corrected)}")
         print(f"organic_x402_usdc={fmt_usd(organic_usd)}")
-        print(f"fiat_gross_usd={fmt_usd(fiat_usd)}")
+        print(f"fiat_gross_usd={fmt_usd(fiat_usd if fiat_status in ('ok', 'mock') else None)}")
         print(f"organic_status={organic_status}")
         print(f"fiat_status={fiat_status}")
         print(f"x402_source={organic_detail.get('source')}")
@@ -356,8 +342,8 @@ def main(argv=None):
               file=sys.stderr)
     if fiat_status.startswith("unavailable"):
         # Loud on purpose: this is the one failure direction that looks like "no sales yet".
-        print(f"warning: fiat rail unavailable ({fiat_status}) — fiat term degraded to 0; "
-              "check .revenue_usd_corrected_status.json before reading this as a genuine zero",
+        print(f"warning: fiat rail unavailable ({fiat_status}) — metric NOT refreshed; "
+              "preserving last good value and timestamp",
               file=sys.stderr)
 
     return 0

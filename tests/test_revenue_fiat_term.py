@@ -12,6 +12,7 @@ outside tmp_path: every output path is redirected per-test.
 Run: python3 -m pytest tests/test_revenue_fiat_term.py -q
 """
 
+import datetime
 import importlib.util
 import json
 import os
@@ -51,6 +52,7 @@ class FakeResponse:
 def metrics_payload(total_gross_usd=0, checkout=0.0, invoice=0.0, degraded=None):
     doc = {
         "total_paid_calls": 26387,
+        "as_of": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "fiat": {
             "checkout_paid": {"count": 0, "gross_usd": checkout},
             "invoice_paid": {"count": 0, "gross_usd": invoice},
@@ -203,15 +205,15 @@ def test_real_run_persists_metric_timestamp_and_status(rec, capsys, monkeypatch)
         (lambda req: FakeResponse({"fiat": {}}), "unavailable:bad_total_gross_usd"),
     ],
 )
-def test_fiat_failures_degrade_to_zero_and_keep_going(rec, capsys, monkeypatch, failure, expected):
+def test_fiat_failures_report_unknown_and_preserve_other_rail(rec, capsys, monkeypatch, failure, expected):
     write_organic(rec, 0.80402)
     fake_urlopen(monkeypatch, failure)
     assert rec.main(["--dry-run", "--metrics-url", "http://worker.test/metrics"]) == 0
     lines = out_lines(capsys)
-    assert field(lines, "fiat_gross_usd") == "0"
+    assert field(lines, "fiat_gross_usd") == "unknown"
     assert field(lines, "fiat_status") == expected
     # the other rail is untouched by a fiat failure — that is the whole point
-    assert field(lines, "revenue_usd_corrected") == "0.80402"
+    assert field(lines, "revenue_usd_corrected") == "unknown"
 
 
 def test_http_error_exception_is_caught(rec, capsys, monkeypatch):
@@ -238,7 +240,9 @@ def test_genuine_zero_is_distinguishable_from_unreadable(rec, capsys, monkeypatc
     capsys.readouterr()
     rec.main(["--metrics-url", "http://worker.test/metrics"])
     unread = json.loads(rec._paths["GAP_STATUS_PATH"].read_text())
-    assert unread["components"]["fiat_gross_usd"] == 0
+    assert unread["components"]["fiat_gross_usd"] is None
+    assert unread["persisted"] is False
+    assert rec._paths["GAP_METRIC_PATH"].read_text() == "0.5\n"
     assert unread["fiat"]["status"] != "ok"
     assert genuine != unread
 
@@ -307,11 +311,11 @@ def test_dry_run_writes_nothing(rec, capsys, monkeypatch):
 
 
 # ── request shaping ───────────────────────────────────────────────────────────
-def test_cache_bust_by_default(rec, monkeypatch):
+def test_bounded_snapshot_without_cache_bust(rec, monkeypatch):
     write_organic(rec, 0.80402)
     seen = fake_urlopen(monkeypatch, FakeResponse(metrics_payload(0)))
     rec.main(["--dry-run", "--metrics-url", "http://worker.test/metrics"])
-    assert "cb=" in seen[0]["url"], "must bypass the 1h edge cache by default"
+    assert "cb=" not in seen[0]["url"]
     assert seen[0]["timeout"] == rec.DEFAULT_TIMEOUT_S
 
 
@@ -322,11 +326,11 @@ def test_no_cache_bust_flag(rec, monkeypatch):
     assert "cb=" not in seen[0]["url"]
 
 
-def test_cache_bust_appends_correctly_to_url_with_query(rec, monkeypatch):
+def test_reader_does_not_add_query_bypass(rec, monkeypatch):
     write_organic(rec, 0.0)
     seen = fake_urlopen(monkeypatch, FakeResponse(metrics_payload(0)))
     rec.main(["--dry-run", "--metrics-url", "http://worker.test/metrics?x=1"])
-    assert "?x=1&cb=" in seen[0]["url"]
+    assert seen[0]["url"] == "http://worker.test/metrics?x=1"
 
 
 def test_requests_identify_themselves(rec, monkeypatch):
@@ -371,3 +375,19 @@ def test_scan_complete_is_surfaced(rec, capsys, monkeypatch):
     fake_urlopen(monkeypatch, FakeResponse(metrics_payload(0)))
     rec.main(["--dry-run", "--metrics-url", "http://worker.test/metrics"])
     assert field(out_lines(capsys), "x402_scan_complete") == "false"
+
+
+@pytest.mark.parametrize("stamp", [None, "2020-01-01T00:00:00Z", "2099-01-01T00:00:00Z", "2026-11-30T00:00:00"])
+def test_bad_snapshot_time_preserves_last_good(rec, monkeypatch, stamp):
+    write_organic(rec, 0.5)
+    rec._paths["GAP_METRIC_PATH"].write_text("1.25\n")
+    rec._paths["GAP_TS_PATH"].write_text("1000\n")
+    payload = metrics_payload(99)
+    payload["as_of"] = stamp
+    fake_urlopen(monkeypatch, FakeResponse(payload))
+    rec.main([])
+    assert rec._paths["GAP_METRIC_PATH"].read_text() == "1.25\n"
+    assert rec._paths["GAP_TS_PATH"].read_text() == "1000\n"
+    status = json.loads(rec._paths["GAP_STATUS_PATH"].read_text())
+    assert status["revenue_usd_corrected"] is None
+    assert not status["persisted"]

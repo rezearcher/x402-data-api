@@ -70,6 +70,7 @@ import {
   type Route,
 } from "./usage.ts";
 import { makeUsageCounter, type UsageCounter } from "./usage_counter.ts";
+import { metricsCacheKey, readUsageSnapshot, METRICS_MAX_AGE_S } from "./metrics_snapshot.ts";
 import { appendTick, summarizeProvenance, mergeRecords, type ProvRecord, type ProvSummary } from "./provenance.ts";
 import { PROVENANCE_SNAPSHOT } from "./provenance_snapshot.ts";
 
@@ -1446,21 +1447,10 @@ app.get("/status", (c) => {
 // ledger (mirrors x402-cve-triage /metrics). Aggregate-only — no per-request
 // data, no PAY_TO, no keys. Never x402-gated: FREE_PATHS in the middleware.
 app.get("/metrics", async (c) => {
-  // Edge-cache the aggregate metrics for 1h. /metrics is public + unauthenticated
-  // and every uncached hit runs two Durable Object reads (UsageCounter.list() +
-  // TrafficLog.getNetExternalPaid over a 30-day window). Public crawlers hitting
-  // this endpoint are the only unbounded multiplier on CF free-tier DO rows_read.
-  // A 60s cache (prior fix) capped MISSES to 1440/day but NOT rows per miss:
-  // getNetExternalPaid reads every PAID row in the 30d window (~6673 today), so
-  // 1440 misses x 6673 rows = 9.6M rows_read/day = 192% of the 5M/day cap — the
-  // account still exceeded the limit on 2026-10-21 AFTER the edge cache shipped,
-  // 500-ing the DO layer until UTC reset (a live conversion-killer). The miss-cap
-  // alone was necessary but insufficient. A 1h TTL caps misses at 24/day, so even
-  // the SCAN_CAP ceiling (50k rows/call) = 1.2M/day = 24% of budget; one endpoint
-  // can no longer exhaust it. An aggregate counter read by a daily reconcile +
-  // goal-gate tolerates 1h staleness. Math: scripts/do_budget_check.py.
+  // Public cache is per colo, not a global 24-reads/day bound. Query strings
+  // cannot force fresh scans. Revenue readers use as_of/max_age_seconds.
   const cache = (globalThis as { caches?: { default: Cache } }).caches?.default;
-  const cacheKey = new Request(new URL(c.req.url).toString());
+  const cacheKey = metricsCacheKey(c.req.url);
   if (cache) {
     const hit = await cache.match(cacheKey);
     // Only EVER serve a cached 200. A transient 5xx (e.g. a cold DO or free-tier
@@ -1471,7 +1461,13 @@ app.get("/metrics", async (c) => {
     // forces a re-execute, which self-heals immediately (fresh exec is 200).
     if (hit && hit.status === 200) return hit;
   }
-  const metrics = await getMetrics(makeUsageCounter(c.env));
+  let metrics: Awaited<ReturnType<typeof readUsageSnapshot>>;
+  try {
+    metrics = await readUsageSnapshot(makeUsageCounter(c.env));
+  } catch {
+    return c.json({ status: "temporarily_unavailable", degraded: true,
+      as_of: null, fiat: null }, 503, { "Cache-Control": "no-store" });
+  }
   // Augment the GROSS counter with a payer-aware net-external block from
   // TrafficLog. total_paid_calls includes our own self/test settlements and
   // unknown bot dust, so the revenue goal-gate must read net_external_paid_calls
@@ -1480,7 +1476,7 @@ app.get("/metrics", async (c) => {
   // or be unbound — never break the aggregate the daily reconcile ledger needs.
   let net_external: unknown = null;
   let net_external_paid_calls: number | null = null;
-  let net_external_degraded = false;
+  let net_external_degraded = !c.env.TRAFFIC_LOG;
   if (c.env.TRAFFIC_LOG) {
     try {
       const stub = c.env.TRAFFIC_LOG.get(c.env.TRAFFIC_LOG.idFromName("default"));
@@ -1495,35 +1491,19 @@ app.get("/metrics", async (c) => {
       net_external_degraded = true;
     }
   }
-  // Human-page funnel beacons (aggregate, no PII) — the drop between page view,
-  // unlock click, wallet open and tx submit. Lets the goal-gate see WHERE the
-  // human pay path leaks instead of inferring 0% from a flat wallet. Same 1h TTL
-  // tolerates staleness; a throw inside getFunnelMetrics is swallowed to zeros.
-  const funnel = await getFunnelMetrics(makeUsageCounter(c.env));
-  // Line-B fiat (Stripe) settled-revenue block — the loop's only readable view of
-  // subscription dollars. checkout_paid = signups, invoice_paid = recurring
-  // renewals (the REPEAT dollar). Same degrade-open discipline: a throw inside
-  // getFiatMetrics returns zeros, not an error. Shares the /metrics 1h TTL below
-  // (acceptable: a revenue oracle polled by cron tolerates ≤1h staleness).
-  const fiat = await getFiatMetrics(makeUsageCounter(c.env));
-  // Line-B embeddable-badge impressions — the distribution kill-check. Non-zero
-  // = our trust badges are being rendered in the wild (embeds exist, backlinks
-  // live); a flat zero across cycles = the badge-backlink lane produces no
-  // distribution and should be abandoned, not compounded. Same degrade-open 1h
-  // discipline: a throw returns zeros, never an error.
-  const badge_impressions = await getBadgeImpressionMetrics(makeUsageCounter(c.env));
-  const res = c.json({ ...metrics, net_external_paid_calls, net_external, funnel, fiat, badge_impressions });
-  // Degraded snapshot = the counter read threw (metrics.degraded) OR the
-  // net-external read threw. Both produce bogus zeros / an unavailable block. A 1h
+  const res = c.json({ ...metrics, net_external_paid_calls, net_external,
+    degraded: net_external_degraded || metrics.degraded === true,
+    as_of: new Date().toISOString(), max_age_seconds: METRICS_MAX_AGE_S });
+  // A missing or failed net-external source makes this snapshot incomplete. A 1h
   // edge cache PINS that degraded body for the whole hour on a public endpoint
   // buyers use to evaluate us — a live trust/conversion-killer observed 2026-10-21
   // (cached at 22:46 with total_paid_calls:0 + a raw DO-budget error, served until
   // ~23:46). Fix: only long-cache (3600s) a HEALTHY snapshot; a degraded one gets a
   // 60s TTL so it self-heals within a minute of the UTC budget reset instead of
-  // being pinned for an hour. Short-TTL still caches (bounds crawler DO re-reads to
-  // ~1440/day, each throwing early on the exhausted budget). Math: do_budget_check.py.
+  // being pinned for an hour. Cache contents are per location; neither TTL is a
+  // global request/read bound. Model locations and cold misses in do_budget_check.py.
   const degraded = metrics.degraded === true || net_external_degraded;
-  const maxAge = degraded ? 60 : 3600;
+  const maxAge = degraded ? 60 : METRICS_MAX_AGE_S;
   res.headers.set("Cache-Control", `public, max-age=${maxAge}`);
   // Never store a non-200 (pairs with the 200-only serve guard above so a 5xx can
   // never be pinned for the TTL). res is always a 200 from c.json today; this
