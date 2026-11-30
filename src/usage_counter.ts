@@ -91,7 +91,14 @@ export function makeUsageCounter(env: {
     },
     async snapshot(): Promise<Record<string, string | number>> {
       const res = await stub().fetch("https://usage-counter/snapshot");
-      return (await res.json()) as Record<string, string | number>;
+        if (!res.ok) throw new Error(`usage counter snapshot failed: HTTP ${res.status}`);
+        const body = await res.json();
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            Object.values(body).some(v => (typeof v !== "number" && typeof v !== "string") ||
+              String(v).trim() === "" || !Number.isFinite(Number(v)) || Number(v) < 0)) {
+          throw new Error("usage counter snapshot malformed");
+        }
+        return body as Record<string, string | number>;
     },
   };
 }

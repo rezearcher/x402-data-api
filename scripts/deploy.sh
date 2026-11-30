@@ -5,7 +5,7 @@
 # Workers:Write scope. This is the correct credential.
 #
 # Usage:
-#   CLOUDFLARE_API_TOKEN="$(grep '^CF_WORKERS_TOKEN=' ~/.hermes/.env | cut -d= -f2-)" bash scripts/deploy.sh
+#   CLOUDFLARE_API_TOKEN="$(grep '^CF_WORKERS_TOKEN=' ~/.hermes/.env | cut -d= -f2- || true)" bash scripts/deploy.sh
 #
 # Or set CF_WORKERS_TOKEN in the environment and run:
 #   bash scripts/deploy.sh
@@ -86,8 +86,15 @@ if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
   if [ -n "${CF_WORKERS_TOKEN:-}" ]; then
     CLOUDFLARE_API_TOKEN="$CF_WORKERS_TOKEN"
   elif [ -f ~/.hermes/.env ]; then
-    CLOUDFLARE_API_TOKEN="$(grep '^CF_WORKERS_TOKEN=' ~/.hermes/.env | cut -d= -f2-)"
+    CLOUDFLARE_API_TOKEN="$(grep '^CF_WORKERS_TOKEN=' ~/.hermes/.env | cut -d= -f2- || true)"
   fi
+fi
+
+if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] && [ -f "$HOME/.hermes/scripts/secret_resolve.py" ]; then
+  # Existing cached 1Password resolver; keep the value in the child environment,
+  # never in command arguments or deployment output.
+  CLOUDFLARE_API_TOKEN="$(python3 "$HOME/.hermes/scripts/secret_resolve.py" CF_WORKERS_TOKEN \
+    --op 'op://Division/CF_WORKERS_TOKEN/credential')"
 fi
 
 if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
