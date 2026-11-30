@@ -1,0 +1,47 @@
+{
+  "updated_at": "2026-11-30T05:12:03.101353+00:00",
+  "status": "installed_live_checks_passed",
+  "authorization": "Rez explicitly approved proceeding without full-day rollout waits; savings and long-term reliability remain measured afterward.",
+  "production_versions": {
+    "before": "aaab9f70-f55e-4194-ad77-635bdbdb33d2",
+    "metrics": "74dd520d-c1bd-4652-821e-8d73c1a0f7ab",
+    "free_controls": "a2469306-5b09-45ca-a65f-8bb2e20b0021",
+    "public_cache": "bacb03ca-99bc-45ce-87cd-614500b18a9c"
+  },
+  "main_commits": [
+    "bca7d1a",
+    "3a0846f",
+    "58b8696"
+  ],
+  "verified": [
+    "Metrics 200 on both hosts, fresh as_of, max_age_seconds=3600, degraded=false",
+    "Fiat oracle executed under actual cron python -I; source timestamp retained",
+    "Revenue reconciliation dry run consumed fresh fiat snapshot; organic source remains explicitly incomplete",
+    "Dashboard service restarted; health and state endpoints 200",
+    "Custom price preview admissions returned 200/200/200/429 with 2/1/0/0 allowance",
+    "Paid HTTP and MCP alias requests without payment returned 402; free MCP preview returned 200",
+    "Fixed prices/funding/Polymarket/yields demos returned 200 with public max-age=60",
+    "Warm prices response included Age header and identical body; discovery max-age=900",
+    "Credentialed preview response had no public cache header; custom exhausted trial remained 429 no-store",
+    "Final post-deploy correctness: all nine detection canaries true; unresolved regressions empty",
+    "Existing npm contract suite passed; stage-specific tests and typechecks passed before rollout"
+  ],
+  "monitoring": {
+    "availability": "hourly, eight endpoint checks",
+    "correctness": "daily and after each deploy",
+    "usage": "one Cloudflare analytics request daily at 00:35 local; scripts/traffic_usage_snapshot.py writes ~/.hermes/data/x402-traffic-cost/latest.json and logs historical summaries"
+  },
+  "limitations": [
+    "Historical yield availability warning remains; initial screening canary failures cleared on repeat but remain in logged evidence",
+    "No production savings or long-term reliability claim yet",
+    "Exact quota category in Cloudflare email has not been supplied",
+    "Worker cache hits still count as Worker invocations",
+    "Existing paid/shared AI KV counter remains non-atomic; independent free client/global admission is atomic",
+    "New SQLite migration requires migration-compatible code rollback, not blind rollback to pre-migration Worker"
+  ],
+  "rollback": {
+    "cache": "Restore free_controls version",
+    "free_controls": "Deploy preceding metrics routes retaining FreeTrialBudget class export and v4 namespace/migration; prepared candidate 186289d passed TypeScript and Wrangler dry-run",
+    "metrics": "Restore prior metrics reader code together with compatible Worker; after v4 migration retain its class/binding"
+  }
+}
