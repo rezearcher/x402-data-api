@@ -98,8 +98,8 @@ fi
 export CLOUDFLARE_API_TOKEN
 
 echo "=== Deploying x402-data-api ==="
-echo "Token prefix: ${CLOUDFLARE_API_TOKEN:0:8}..."
 
 npx wrangler deploy 2>&1
 
 echo "=== Deploy complete ==="
+python3 scripts/uptime_probe.py --mode correctness

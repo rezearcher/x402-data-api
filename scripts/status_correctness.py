@@ -27,7 +27,8 @@ CORRECTNESS_GUARDS = {
     "/scan/mcp": ("scan_detection_ok", "A poisoned MCP canary is still flagged (prompt-injection detection not regressed)"),
 }
 CORRECTNESS_SENSOR = os.path.expanduser("~/.hermes/data/x402-data-api-uptime/latest.json")
-FRESH_WINDOW_S = 7200  # probe runs every 5 min; >2h old = sensor stalled -> do not assert passing
+FRESH_WINDOW_S = 7200  # Legacy combined probe freshness.
+SPLIT_FRESH_WINDOW_S = 26 * 3600  # Daily correctness run, plus scheduling tolerance.
 
 
 def correctness_block(sensor_path=None, now=None):
@@ -38,10 +39,11 @@ def correctness_block(sensor_path=None, now=None):
     except Exception:
         return None
     now = now or datetime.datetime.now(datetime.UTC)
-    checked = sensor.get("fetched_at")
+    split = sensor.get("schema_version") == "split-probes-v1"
+    checked = sensor.get("correctness_checked_at") if split else sensor.get("fetched_at")
     try:
         age = (now - datetime.datetime.fromisoformat(str(checked).replace("Z", "+00:00"))).total_seconds()
-        fresh = 0 <= age <= FRESH_WINDOW_S
+        fresh = 0 <= age <= (SPLIT_FRESH_WINDOW_S if split else FRESH_WINDOW_S)
     except Exception:
         fresh = False
     checks = {}
@@ -51,13 +53,15 @@ def correctness_block(sensor_path=None, now=None):
             status = "inconclusive"
         else:
             status = "passing" if raw else "regressed"
-        checks[route] = {"status": status, "guards": desc}
+        checks[route] = {"status": status, "guards": desc,
+                         "unresolved_regression": key in sensor.get("unresolved_regressions", [])}
     concluded = [c["status"] for c in checks.values() if c["status"] != "inconclusive"]
     return {
         "method": "canary probes with proven negative controls (scripts/uptime_probe.py + canary_predicates.py); availability (HTTP 200) is NOT correctness",
         "note": "Point-in-time measurement, not an SLA. 'inconclusive' = the probe could not conclude (degrade-open), not a failure.",
         "last_checked": checked,
         "fresh": fresh,
-        "all_passing": bool(concluded) and all(s == "passing" for s in concluded),
+        "all_passing": bool(concluded) and all(s == "passing" for s in concluded)
+                       and not sensor.get("unresolved_regressions"),
         "checks": checks,
     }
