@@ -1,3 +1,4 @@
+import { HTTPException } from "hono/http-exception";
 import { Hono, type Context } from "hono";
 import { RESPONSE_EXAMPLES } from "./examples";
 import {
@@ -78,7 +79,10 @@ import { PROVENANCE_SNAPSHOT } from "./provenance_snapshot.ts";
 // Environment bindings
 // ---------------------------------------------------------------------------
 
-export type Env = {
+import { reserveTrial, releaseTrial, reserveAiPreview, type FreeTrialEnv } from "./free_trial_budget.ts";
+import { guardFreePreview, FREE_MCP_TOOLS } from "./free_preview_guard.ts";
+
+export type Env = FreeTrialEnv & {
   PAY_TO: string;
   // Solana (SVM) USDC receive address — OPTIONAL. When set (and the facilitator reports a
   // solana `exact` kind), /x402/networks reports Solana as settleable and the challenge can
@@ -1286,6 +1290,20 @@ type AppEnv = {
 };
 
 const app = new Hono<AppEnv>();
+app.use("*", async (c, next) => {
+  // The advertised alias must use the same payment and free-preview policies.
+  // Canonicalize before either guard so an alias request is counted only once.
+  if (c.req.path === "/sse") {
+    const target = new URL(c.req.url);
+    target.pathname = "/mcp";
+    let execution: typeof c.executionCtx | undefined;
+    try { execution = c.executionCtx; } catch { /* local test has no execution context */ }
+    return app.fetch(new Request(target, c.req.raw), c.env, execution);
+  }
+  const denied = await guardFreePreview(c.req.raw, c.env);
+  if (denied) return denied;
+  await next();
+});
 
 // Own-zone self-dispatch. A Worker subrequest to another Cloudflare-fronted host
 // (including our own zone) returns 522, so pre-checking OUR OWN endpoints through
@@ -4445,18 +4463,7 @@ app.get("/crypto/prices/preview", async (c) => {
   try {
     const t = await trialQuota(c, "prices");
     if (t.exhausted) {
-      // Price the caller's OWN coins for the teaser (not bitcoin) so an agent
-      // checking "does this feed have my token?" sees a real sample of its query.
-      const all = await fetchTokenPrices(ids);
-      return c.json({
-        preview: all.slice(0, 1),
-        trial: { full_pulls_left_today: 0 },
-        paid: paidUrl,
-        price_usdc: "0.001",
-        note: all.length === 0
-          ? "Free full-output trial exhausted for today (3/IP/day), and none of those coins resolved to a price — nothing to buy for this query. Check the ticker/id, or GET /crypto/prices?coins=<ids> ($0.001)."
-          : `Free full-output trial exhausted for today (3/IP/day); showing a 1-of-${ids.length} sample of YOUR coins. Paid (unmetered) returns all: GET ${paidUrl} ($0.001).`,
-      });
+      return c.json({ error: "Free daily trial exhausted; use the paid endpoint or retry tomorrow.", trial: { full_pulls_left_today: 0 }, paid: paidUrlFrom(c) }, 429, { "Cache-Control": "no-store" });
     }
     const prices = await fetchTokenPrices(ids);
     // Write-through (throttled + degrade-open): the coins an agent actually
@@ -4476,6 +4483,7 @@ app.get("/crypto/prices/preview", async (c) => {
       note: `Free full-output trial — the complete paid result for your coins${t.left === null ? "" : ` (${t.left} left today, 3/IP/day)`}, including the provenance archive (tracked_since / trajectory) no point-in-time feed can reconstruct. Wire it unmetered: GET /crypto/prices?coins=<ids> ($0.001), keyless x402 on Base.`,
     });
   } catch (e) {
+    if (e instanceof HTTPException) throw e;
     return c.json({ error: (e as Error).message }, { status: 502 });
   }
 });
@@ -4518,8 +4526,7 @@ app.get("/crypto/funding/preview", async (c) => {
   try {
     const t = await trialQuota(c, "funding");
     if (t.exhausted) {
-      const all = await fetchFundingRates(20);
-      return c.json({ preview: all.slice(0, 1), total_available: all.length, trial: { full_pulls_left_today: 0 }, paid: paidUrl, price_usdc: "0.004", note: "Free full-feed trial exhausted for today (3/IP/day); showing top-1 sample. Paid (unmetered): GET /crypto/funding?limit=20 ($0.004)." });
+      return c.json({ error: "Free daily trial exhausted; use the paid endpoint or retry tomorrow.", trial: { full_pulls_left_today: 0 }, paid: paidUrlFrom(c) }, 429, { "Cache-Control": "no-store" });
     }
     const rates = await fetchFundingRates(limit);
     return c.json({
@@ -4530,6 +4537,7 @@ app.get("/crypto/funding/preview", async (c) => {
       note: `Free full-feed trial — the complete paid 6-venue funding + OI-weighted arb verdict${t.left === null ? "" : ` (${t.left} left today, 3/IP/day)`}. Wire it unmetered: GET /crypto/funding?limit=20 ($0.004), keyless x402 on Base.`,
     });
   } catch (e) {
+    if (e instanceof HTTPException) throw e;
     return c.json({ error: (e as Error).message }, { status: 502 });
   }
 });
@@ -4575,20 +4583,7 @@ app.get("/defi/yields/preview", async (c) => {
   try {
     const t = await trialQuota(c, "yields");
     if (t.exhausted) {
-      // Honor the caller's filter even when the free trial is spent: show a 1-row
-      // sample OF THEIR query (not a generic global pool) so they can preview-judge
-      // whether the paid call for their exact project/chain filter is worth $0.001.
-      const all = await fetchDefiYields(limit, project, chain, stable, sort);
-      return c.json({
-        preview: tagYieldRowsWithVerdict(all.slice(0, 1)),
-        total_available: all.length,
-        trial: { full_pulls_left_today: 0 },
-        paid: paidUrl,
-        price_usdc: "0.001",
-        note: all.length === 0
-          ? "Free full-list trial exhausted for today (3/IP/day), and no pools match that filter — nothing to buy for this query. Broaden project/chain, or GET /defi/yields ($0.001) unfiltered."
-          : `Free full-list trial exhausted for today (3/IP/day); showing a top-1 decision-tagged sample of YOUR filtered query. Paid (unmetered) returns all ${all.length}: GET ${paidUrl} ($0.001).`,
-      });
+      return c.json({ error: "Free daily trial exhausted; use the paid endpoint or retry tomorrow.", trial: { full_pulls_left_today: 0 }, paid: paidUrlFrom(c) }, 429, { "Cache-Control": "no-store" });
     }
     const pools = await fetchDefiYields(limit, project, chain, stable, sort);
     // Write-through (throttled + degrade-open): the pools an agent actually
@@ -4615,6 +4610,7 @@ app.get("/defi/yields/preview", async (c) => {
       note: `Free full-list trial — the complete paid ranked+filtered result for your query${t.left === null ? "" : ` (${t.left} left today, 3/IP/day)`}, each row decision-tagged with a per-pool verdict (SUSTAINABLE|DECAYING|OUTLIER|AVOID) + risk_score, plus the provenance archive (tracked_since / APY trajectory) no point-in-time feed can reconstruct. Want the field-cited WHY + sizing on a pool? GET /defi/yield-entry-verdict?pool=<id> ($0.01). Wire this list unmetered: GET /defi/yields?limit=20 ($0.001), keyless x402 on Base.`,
     });
   } catch (e) {
+    if (e instanceof HTTPException) throw e;
     return c.json({ error: (e as Error).message }, { status: 502 });
   }
 });
@@ -4643,19 +4639,7 @@ app.get("/pm/markets/preview", async (c) => {
   try {
     const t = await trialQuota(c, "pm");
     if (t.exhausted) {
-      // Honor the caller's ?query= in the teaser so the sample market is one that
-      // matches what they searched for, not the global top-volume market.
-      const all = await fetchPolymarketMarkets(query, limit);
-      return c.json({
-        preview: all.slice(0, 1),
-        total_available: all.length,
-        trial: { full_pulls_left_today: 0 },
-        paid: paidUrl,
-        price_usdc: "0.005",
-        note: all.length === 0
-          ? "Free full-list trial exhausted for today (3/IP/day), and no open markets match that query — nothing to buy. Broaden the query, or GET /pm/markets?limit=20 ($0.005)."
-          : `Free full-list trial exhausted for today (3/IP/day); showing a top-1 sample of YOUR query. Paid (unmetered) returns all ${all.length}: GET ${paidUrl} ($0.005).`,
-      });
+      return c.json({ error: "Free daily trial exhausted; use the paid endpoint or retry tomorrow.", trial: { full_pulls_left_today: 0 }, paid: paidUrlFrom(c) }, 429, { "Cache-Control": "no-store" });
     }
     const markets = await fetchPolymarketMarkets(query, limit);
     return c.json({
@@ -4667,6 +4651,7 @@ app.get("/pm/markets/preview", async (c) => {
       note: `Free full-list trial — the complete paid ranked market result for your query${t.left === null ? "" : ` (${t.left} left today, 3/IP/day)`}. Wire it unmetered: GET /pm/markets?query=&limit=20 ($0.005), keyless x402 on Base.`,
     });
   } catch (e) {
+    if (e instanceof HTTPException) throw e;
     return c.json({ error: (e as Error).message }, { status: 502 });
   }
 });
@@ -7466,26 +7451,11 @@ app.use(async (c, next) => {
     // Freemium: discovery + the free preview tool are FREE (so agents self-scan
     // and SEE they're vulnerable); the full-detail tools are x402-gated (so they
     // must pay to learn WHICH tools and HOW to fix). Free tools bypass the gate.
-    const FREE_TOOLS = new Set([
-      "scan_mcp_preview",
-      "crypto_prices_preview",
-      "crypto_funding_preview",
-      "defi_yields_preview",
-      "pm_markets_preview",
-      "chain_block_number_preview",
-      "chain_gas_price_preview",
-      "chain_token_security_preview",
-      "chain_token_report_preview",
-      "gate_swap_preview",
-      "yield_entry_verdict_preview",
-      "simulate_preview",
-      "x402_receipt_verify_preview",
-    ]);
     // Batch bodies: evaluate EVERY element; any non-free tools/call requires payment.
     const requiresPayment = items.some((it) => {
       if (!it || typeof it !== "object" || it.method !== "tools/call") return false;
       const name = it.params?.name;
-      return !(typeof name === "string" && FREE_TOOLS.has(name));
+      return !(typeof name === "string" && FREE_MCP_TOOLS.has(name));
     });
     if (!requiresPayment) {
       return next();
@@ -8571,9 +8541,8 @@ function paidEnrichAdds(subdomainsTotal: number, certsTotal: number, techTotal: 
 // Addresses the conversion-entrance gap for the work-input (enrichment) route
 // family: an evaluating agent can now see a real, partial enrichment — verdict +
 // firmographics + a capped subdomain sample with the true total — before paying.
-// Rate-limited 3/day/IP (degrades OPEN if KV is unbound, since enrichDomain has
-// no model COGS, only free upstream reads). Strictly additive: never gated by the
-// x402 paywall, serves a subset of the same engine the paid route runs.
+// Atomically limited to 3/day/client network before upstream work. Allowance
+// storage failure rejects the preview; paid enrichment uses its own route.
 app.get("/enrich/domain/preview", async (c) => {
   const domain = (c.req.query("domain") ?? "stripe.com").trim().toLowerCase();
   // Validate before consuming a trial: a malformed request must not burn one of
@@ -8581,26 +8550,14 @@ app.get("/enrich/domain/preview", async (c) => {
   if (!/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) {
     return c.json({ error: "domain must be a valid hostname, e.g. ?domain=stripe.com" }, { status: 400 });
   }
-  // IP-day trial counter (same shape as the /ai/* and /gate previews). Degrades
-  // OPEN: if API_KEYS KV is unbound the preview still serves (no COGS to protect).
-  const ip = c.req.header("cf-connecting-ip") ?? "unknown";
-  const day = new Date().toISOString().slice(0, 10);
-  const ipKey = `enrichprev:${day}:${ip}`;
   const pu = paidUrlFrom(c);
-  let left: number | null = null;
-  if (c.env.API_KEYS) {
-    const ipUsed = parseInt((await c.env.API_KEYS.get(ipKey)) ?? "0", 10);
-    if (ipUsed >= 3) {
+  const allowance = await reserveTrial(c, "enrich");
+  if (allowance.exhausted) {
       return c.json({ error: "free preview limit reached (3/day/IP) — this is NOT a result for the domain you asked about", trial: { real_checks_left_today: 0 }, paid: pu, paid_url: pu, price_usdc: "0.01", pay_with: `x402: npm i x402-fetch viem; const f=wrapFetchWithPayment(fetch, walletClient); await f("${pu}?domain=${domain}") - pays USDC on Base automatically. Docs: https://api.greyridgesignals.ai/llms.txt` }, { status: 429 });
-    }
-    left = 3 - (ipUsed + 1);
   }
+  const left = allowance.left;
   try {
     const result = await enrichDomain(domain);
-    if (c.env.API_KEYS) {
-      const ipUsed = parseInt((await c.env.API_KEYS.get(ipKey)) ?? "0", 10);
-      fireAndForget(c, c.env.API_KEYS.put(ipKey, String(ipUsed + 1), { expirationTtl: 172800 }));
-    }
     const subTotal = result.subdomains.length;
     const certTotal = result.certificates.length;
     const techTotal = result.tech_stack.length;
@@ -9767,9 +9724,7 @@ app.get("/defi/yield-entry-verdict/preview", async (c) => {
   try {
     const t = await trialQuota(c, "yieldverdict");
     if (t.exhausted) {
-      const sample = await fetchDefiYields(1, undefined, undefined, false);
-      const demo = sample.length ? computeYieldEntryVerdict(sample[0]) : null;
-      return c.json({ preview: demo, trial: { full_pulls_left_today: 0 }, paid: paidUrl, price_usdc: "0.01", note: "Free per-pool trial exhausted for today (3/IP/day); showing the top-TVL demo verdict. Paid (unmetered): GET /defi/yield-entry-verdict?pool=<poolId> ($0.01)." });
+      return c.json({ error: "Free daily trial exhausted; use the paid endpoint or retry tomorrow.", trial: { full_pulls_left_today: 0 }, paid: paidUrlFrom(c) }, 429, { "Cache-Control": "no-store" });
     }
     const p = await fetchDefiPoolById(pool);
     if (!p) {
@@ -9787,6 +9742,7 @@ app.get("/defi/yield-entry-verdict/preview", async (c) => {
       note: `Free per-pool trial — the complete packaged verdict for YOUR pool${t.left === null ? "" : ` (${t.left} left today, 3/IP/day)`}. Wire it unmetered: GET /defi/yield-entry-verdict?pool=<poolId> ($0.01), keyless x402 on Base.`,
     });
   } catch (e) {
+    if (e instanceof HTTPException) throw e;
     return c.json({ error: (e as Error).message }, { status: 502 });
   }
 });
@@ -10001,9 +9957,7 @@ app.get("/defi/yield-rotation/preview", async (c) => {
   try {
     const t = await trialQuota(c, "yieldrotation");
     if (t.exhausted) {
-      const sample = await fetchDefiYields(2, undefined, undefined, false);
-      const demo = sample.length >= 2 ? computeYieldRotation(sample[0], sample[1], notional) : null;
-      return c.json({ preview: demo, trial: { full_pulls_left_today: 0 }, paid: paidUrl, price_usdc: "0.01", note: "Free rotation trial exhausted for today (3/IP/day); showing the top-TVL demo. Paid (unmetered): GET /defi/yield-rotation?from=…&to=… ($0.01)." });
+      return c.json({ error: "Free daily trial exhausted; use the paid endpoint or retry tomorrow.", trial: { full_pulls_left_today: 0 }, paid: paidUrlFrom(c) }, 429, { "Cache-Control": "no-store" });
     }
     const pools = await fetchDefiPoolsByIds([from, to]);
     const pf = pools.get(from);
@@ -10023,6 +9977,7 @@ app.get("/defi/yield-rotation/preview", async (c) => {
       note: `Free rotation trial — the complete ROTATE|STAY|MARGINAL decision for YOUR pair${t.left === null ? "" : ` (${t.left} left today, 3/IP/day)`}. Wire it unmetered: GET /defi/yield-rotation?from=…&to=… ($0.01), keyless x402 on Base.`,
     });
   } catch (e) {
+    if (e instanceof HTTPException) throw e;
     return c.json({ error: (e as Error).message }, { status: 502 });
   }
 });
@@ -10099,8 +10054,7 @@ app.get("/security/epss-movers/preview", async (c) => {
   try {
     const t = await trialQuota(c, "epssmovers");
     if (t.exhausted) {
-      const demo = await buildEpssMovers(20, risingDelta, level);
-      return c.json({ preview: { ...demo, top_movers: demo.top_movers.slice(0, 5) }, trial: { full_pulls_left_today: 0 }, paid: paidUrl, price_usdc: "0.01", note: "Free EPSS-movers trial exhausted for today (3/IP/day); showing the top-20 demo. Paid (unmetered): GET /security/epss-movers?limit=100 ($0.01)." });
+      return c.json({ error: "Free daily trial exhausted; use the paid endpoint or retry tomorrow.", trial: { full_pulls_left_today: 0 }, paid: paidUrlFrom(c) }, 429, { "Cache-Control": "no-store" });
     }
     const result = await buildEpssMovers(limit, risingDelta, level);
     if (result.universe_scanned === 0) {
@@ -10115,6 +10069,7 @@ app.get("/security/epss-movers/preview", async (c) => {
       note: `Free EPSS-movers trial — the complete velocity feed for your scan${t.left === null ? "" : ` (${t.left} left today, 3/IP/day)`}. Wire it unmetered: GET /security/epss-movers?limit=${limit} ($0.01), keyless x402 on Base.`,
     });
   } catch (e) {
+    if (e instanceof HTTPException) throw e;
     return c.json({ error: (e as Error).message }, { status: 502 });
   }
 });
@@ -11607,20 +11562,19 @@ app.get("/ai/ask/preview", async (c) => {
   const q = (c.req.query("q") ?? "").trim();
   if (!q || q.length > 200) return c.json({ error: "q required, max 200 chars (free preview)" }, { status: 400 });
   if (!c.env.AI || !c.env.API_KEYS) return c.json({ error: "ai unavailable" }, { status: 501 });
-  const ip = c.req.header("cf-connecting-ip") ?? "unknown";
   const day = new Date().toISOString().slice(0, 10);
-  const ipKey = `aiprev:${day}:${ip}`;
   const capKey = "aicap:" + day;
-  const [ipUsed, used] = await Promise.all([c.env.API_KEYS.get(ipKey), c.env.API_KEYS.get(capKey)]);
-  if (parseInt(ipUsed ?? "0", 10) >= 3) return c.json({ error: "free preview limit: 3/day/IP. Paid: GET /ai/ask?q= ($0.002, x402)" }, { status: 429 });
+  const used = await c.env.API_KEYS.get(capKey);
   if (parseInt(used ?? "0", 10) >= 300) return c.json({ error: "preview capacity reached today" }, { status: 503 });
+  const admission = await reserveAiPreview(c, "ai");
+  if (admission === "client_limit") return c.json({ error: "free preview limit: 3/day/IP. Paid: GET /ai/ask?q= ($0.002, x402)" }, { status: 429 });
+  if (admission === "capacity_limit") return c.json({ error: "preview capacity reached today" }, { status: 503 });
   try {
     const r = (await c.env.AI.run("@cf/meta/llama-3.2-3b-instruct", {
       messages: [{ role: "system", content: "Context: x402 is Coinbase's open HTTP 402 micropayment protocol where API callers pay per request in USDC on Base. Base is Coinbase's Ethereum L2. Answer concisely in under 60 words." }, { role: "user", content: q }],
       max_tokens: 100,
     })) as { response?: string };
     await Promise.all([
-      c.env.API_KEYS.put(ipKey, String(parseInt(ipUsed ?? "0", 10) + 1), { expirationTtl: 172800 }),
       c.env.API_KEYS.put(capKey, String(parseInt(used ?? "0", 10) + 1), { expirationTtl: 172800 }),
     ]);
     return c.json({ answer: r.response ?? "", model: "llama-3.2-3b-instruct", preview: true, paid_endpoint: "/ai/ask" });
@@ -11717,21 +11671,18 @@ app.post("/v1/chat/completions/preview", async (c) => {
     .map((m) => ({ role: String(m.role), content: String(m.content) }));
   const total = msgs.reduce((n, m) => n + m.content.length, 0);
   if (!msgs.length || total > 1000 || !c.env.AI || !c.env.API_KEYS) return canned(note);
-  const ip = c.req.header("cf-connecting-ip") ?? "unknown";
   const day = new Date().toISOString().slice(0, 10);
-  const ipKey = `chatprev:${day}:${ip}`;
   const capKey = "aicap:" + day;
   const maxTok = Math.min(Math.max(Number(body.max_tokens) || 64, 1), 80);
-  const [ipUsed, used] = await Promise.all([c.env.API_KEYS.get(ipKey), c.env.API_KEYS.get(capKey)]);
-  const ip70 = parseInt(ipUsed ?? "0", 10), g70 = parseInt(used ?? "0", 10);
   try {
+    const used = await c.env.API_KEYS.get(capKey);
+    const g70 = parseInt(used ?? "0", 10);
     // Premium taste: serve 70B while its (small) budget lasts — unless the caller
     // explicitly asked for the 3B model, in which case fall through and preserve
     // the 70B budget for flagship evaluations.
-    if (!want3b && ip70 < 3 && g70 < 300) {
+    if (!want3b && g70 < 300 && await reserveAiPreview(c, "chat70") === "allowed") {
       const r = (await c.env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", { messages: msgs, max_tokens: maxTok })) as { response?: string };
       await Promise.all([
-        c.env.API_KEYS.put(ipKey, String(ip70 + 1), { expirationTtl: 172800 }),
         c.env.API_KEYS.put(capKey, String(g70 + 1), { expirationTtl: 172800 }),
       ]);
       return previewOut(r.response ?? "", "llama-3.3-70b-instruct-fp8-fast");
@@ -11740,14 +11691,11 @@ app.post("/v1/chat/completions/preview", async (c) => {
     // cap) so an evaluator ALWAYS sees real model output, never a dead
     // "limit reached" first impression. 3B still proves the endpoint is a
     // real OpenAI-compatible x402 route; the paid tier is the full 70B.
-    const ipKey3 = `chatprev3b:${day}:${ip}`;
     const capKey3 = "aicap3b:" + day;
-    const [ip3s, g3s] = await Promise.all([c.env.API_KEYS.get(ipKey3), c.env.API_KEYS.get(capKey3)]);
-    const ip3 = parseInt(ip3s ?? "0", 10), g3 = parseInt(g3s ?? "0", 10);
-    if (ip3 >= 10 || g3 >= 3000) return canned(note);
+    const g3 = parseInt((await c.env.API_KEYS.get(capKey3)) ?? "0", 10);
+    if (g3 >= 3000 || await reserveAiPreview(c, "chat3b") !== "allowed") return canned(note);
     const r = (await c.env.AI.run("@cf/meta/llama-3.2-3b-instruct", { messages: msgs, max_tokens: maxTok })) as { response?: string };
     await Promise.all([
-      c.env.API_KEYS.put(ipKey3, String(ip3 + 1), { expirationTtl: 172800 }),
       c.env.API_KEYS.put(capKey3, String(g3 + 1), { expirationTtl: 172800 }),
     ]);
     return previewOut(r.response ?? "", "llama-3.2-3b-instruct");
@@ -11880,13 +11828,13 @@ app.get("/ai/extract/preview", async (c) => {
   if (!text || text.length > 300) return c.json({ error: "text required, max 300 chars (free preview)" }, { status: 400 });
   if (!fields.length || fields.length > 6 || fields.some((f) => !/^[A-Za-z_][A-Za-z0-9_]{0,40}$/.test(f))) return c.json({ error: "fields required: 1-6 comma-separated identifiers" }, { status: 400 });
   if (!c.env.AI || !c.env.API_KEYS) return c.json({ error: "ai unavailable" }, { status: 501 });
-  const ip = c.req.header("cf-connecting-ip") ?? "unknown";
   const day = new Date().toISOString().slice(0, 10);
-  const ipKey = `aiprev:${day}:${ip}`;
   const capKey = "aicap:" + day;
-  const [ipUsed, used] = await Promise.all([c.env.API_KEYS.get(ipKey), c.env.API_KEYS.get(capKey)]);
-  if (parseInt(ipUsed ?? "0", 10) >= 3) return c.json({ error: "free preview limit: 3/day/IP. Paid: GET /ai/extract ($0.005, x402)" }, { status: 429 });
+  const used = await c.env.API_KEYS.get(capKey);
   if (parseInt(used ?? "0", 10) >= 300) return c.json({ error: "preview capacity reached today" }, { status: 503 });
+  const admission = await reserveAiPreview(c, "ai");
+  if (admission === "client_limit") return c.json({ error: "free preview limit: 3/day/IP. Paid: GET /ai/extract ($0.005, x402)" }, { status: 429 });
+  if (admission === "capacity_limit") return c.json({ error: "preview capacity reached today" }, { status: 503 });
   try {
     const r = (await c.env.AI.run("@cf/meta/llama-3.2-3b-instruct", {
       messages: [{ role: "system", content: "Extract data from the user's text. Reply with ONLY a JSON object with exactly these keys: " + fields.join(", ") + ". Use null for any value not present in the text. No prose, no code fences." }, { role: "user", content: text }],
@@ -11898,7 +11846,6 @@ app.get("/ai/extract/preview", async (c) => {
     const data: Record<string, unknown> = {};
     for (const f of fields) data[f] = parsed[f] ?? null;
     await Promise.all([
-      c.env.API_KEYS.put(ipKey, String(parseInt(ipUsed ?? "0", 10) + 1), { expirationTtl: 172800 }),
       c.env.API_KEYS.put(capKey, String(parseInt(used ?? "0", 10) + 1), { expirationTtl: 172800 }),
     ]);
     return c.json({ data, model: "llama-3.2-3b-instruct", preview: true, paid_endpoint: "/ai/extract" });
@@ -16813,6 +16760,7 @@ app.get("/chain/token-security/preview", async (c) => {
       upgrade: upgradeCTA(paidUrlFrom(c), "0.009", "Unmetered, any Base ERC-20 (this free preview is capped at 3 real tokens/IP/day)."),
     });
   } catch (e) {
+    if (e instanceof HTTPException) throw e;
     return c.json({ error: (e as Error).message }, { status: 502 });
   }
 });
@@ -18447,76 +18395,30 @@ app.get("/chain/token-report/preview", async (c) => {
       upgrade: upgradeCTA(paidUrlFrom(c), "0.01", "Unmetered, any Base ERC-20 (this free preview is capped at 3 real tokens/IP/day)."),
     });
   } catch (e) {
+    if (e instanceof HTTPException) throw e;
     return c.json({ error: (e as Error).message }, { status: 502 });
   }
 });
 
-// Free real-token trial: 3 arbitrary-token checks per IP per UTC day (approximate; KV is eventually consistent).
-const TRIAL_PER_DAY = 3;
+// Arbitrary-input trials share atomic daily accounting. Demo tokens remain
+// available subject to the early burst guard; they are not an identity bypass.
 async function trialToken(c: any, q: string | undefined): Promise<{ token: string; left: number | null; exhausted?: boolean }> {
   const raw = (q ?? "").trim();
-  if (!/^0x[0-9a-fA-F]{40}$/.test(raw) || !c.env.API_KEYS) return { token: previewToken(q), left: null };
-  if (Object.values(PREVIEW_DEMO_TOKENS).some((a) => a.toLowerCase() === raw.toLowerCase())) return { token: raw, left: null };
-  // Un-metered detection-regression canary: the structural-block control must be assertable
-  // on every cron run without ever being rate-limited (a 429 here would make the canary flap).
-  if (raw.toLowerCase() === GATE_CANARY_BLOCK_ADDR.toLowerCase()) return { token: raw, left: null };
-  const ip = c.req.header("cf-connecting-ip") ?? "unknown";
-  const key = `trial:${ip}:${new Date().toISOString().slice(0, 10)}`;
-  // Degrade OPEN on any KV failure (daily put() limit hit / KV unreachable): the
-  // counter is a best-effort rate limiter, never a correctness gate. A thrown
-  // error here would 500 the whole security preview and drop a warm lead; serve
-  // the real-token check uncounted instead (bounded downside, KV resets daily).
-  try {
-    const used = parseInt((await c.env.API_KEYS.get(key)) ?? "0", 10) || 0;
-    if (used >= TRIAL_PER_DAY) return { token: previewToken(q), left: 0, exhausted: true };
-    await c.env.API_KEYS.put(key, String(used + 1), { expirationTtl: 90000 });
-    return { token: raw, left: TRIAL_PER_DAY - used - 1 };
-  } catch {
-    return { token: raw, left: null }; // serve the real token uncounted
-  }
+  if (raw.toLowerCase() === GATE_CANARY_BLOCK_ADDR.toLowerCase()) return {token: raw, left: null};
+  const demo = !raw || Boolean(PREVIEW_DEMO_TOKENS[raw.toLowerCase()]) ||
+    Object.values(PREVIEW_DEMO_TOKENS).some(a => a.toLowerCase() === raw.toLowerCase());
+  if (demo) return { token: previewToken(q), left: null };
+  // Non-address keys (receipts and demand queries) must still consume a trial.
+  const result = await reserveTrial(c, raw.startsWith("receipt:") ? "receipt" : "security");
+  return {token: raw, left: result.left, exhausted: result.exhausted};
 }
 
-// Full-depth 3/IP/day trial for the DATA routes — the oracle-proven converting
-// surface (100% of external payers hit /defi/yields + /crypto/*, 0 on security),
-// yet until now only the SECURITY routes had a "try your real input free a few
-// times" path and the converting DATA routes returned just a 1-of-N teaser. An
-// evaluating agent could not see the full ranked/filtered output for ITS query
-// before wiring a funded wallet — the exact gap between a download and a dollar.
-// This closes it: the no-arg preview still returns the teaser (unchanged — what
-// the catalogs/marketing link), but passing the SAME parameter the paid route
-// takes returns the FULL paid output, metered 3/IP/day. Scoped per route-family
-// so trying yields never burns the prices budget. Degrades OPEN when KV is
-// unbound (left:null, no cap) so a KV outage never breaks the free teaser.
-export async function trialQuota(c: any, scope: string): Promise<{ left: number | null; exhausted: boolean }> {
-  if (!c.env.API_KEYS) return { left: null, exhausted: false };
-  const ip = c.req.header("cf-connecting-ip") ?? "unknown";
-  const key = `trialq:${scope}:${ip}:${new Date().toISOString().slice(0, 10)}`;
-  // Degrade OPEN on any KV failure. The counter is a best-effort rate limiter,
-  // never a correctness gate: when KV is unreachable or the daily put() limit is
-  // hit, a thrown error here used to 500 the whole preview — killing the warm-lead
-  // conversion path at exactly the busiest moment. A read/write miss must serve
-  // the (free) trial uncounted instead. Downside is bounded (a few extra free
-  // pulls on a high-traffic day; KV resets daily), never a dropped customer.
-  try {
-    const used = parseInt((await c.env.API_KEYS.get(key)) ?? "0", 10) || 0;
-    if (used >= TRIAL_PER_DAY) return { left: 0, exhausted: true };
-    await c.env.API_KEYS.put(key, String(used + 1), { expirationTtl: 90000 });
-    return { left: TRIAL_PER_DAY - used - 1, exhausted: false };
-  } catch {
-    return { left: null, exhausted: false }; // serve uncounted — never block on KV
-  }
+export async function trialQuota(c: any, scope: string): Promise<{left: number | null; exhausted: boolean}> {
+  return reserveTrial(c, scope);
 }
 
-// Give one trial back when the paid work couldn't be delivered (e.g. a typo'd
-// poolId resolves to nothing) — a non-result must never cost the caller a pull.
 export async function refundTrial(c: any, scope: string): Promise<void> {
-  if (!c.env.API_KEYS) return;
-  const ip = c.req.header("cf-connecting-ip") ?? "unknown";
-  const key = `trialq:${scope}:${ip}:${new Date().toISOString().slice(0, 10)}`;
-  try {
-    const used = parseInt((await c.env.API_KEYS.get(key)) ?? "0", 10) || 0;
-    if (used > 0) await c.env.API_KEYS.put(key, String(used - 1), { expirationTtl: 90000 });
-  } catch { /* best-effort refund — a KV failure must never surface as an error */ }
+  return releaseTrial(c, scope);
 }
 
 app.get("/gate/swap/preview", async (c) => {
@@ -18540,6 +18442,7 @@ app.get("/gate/swap/preview", async (c) => {
     if (t.left !== null) return c.json({ ...out, trial: { real_token_checks_left_today: t.left }, paid_gate: { url: paidUrlFrom(c), price_usdc: "0.008" }, upgrade: swapUpgrade, note: t.left === 0 && t.token === previewToken(c.req.query("token")) ? "Free real-token trial exhausted for today (3/day/IP); showing demo token. Paid: GET /gate/swap?token=<0x…> ($0.008)." : `Free real-token trial (${t.left} left today). Paid: GET /gate/swap?token=<0x…>&side=buy|sell&notional_usd=<n> ($0.008).` });
     return c.json({ ...out, upgrade: swapUpgrade, note: "Free live sample (demo tokens via ?token=usdc|weth|cbbtc|aero|degen; default Base USDC, buy, $100) — full: GET /gate/swap?token=<0x…>&side=buy|sell&notional_usd=<n> ($0.008) for ANY Base ERC-20." });
   } catch (e) {
+    if (e instanceof HTTPException) throw e;
     return c.json({ error: (e as Error).message }, { status: 502 });
   }
 });
@@ -23668,6 +23571,7 @@ app.all("/sse", mcpRouteHandler);
 // ---------------------------------------------------------------------------
 
 export { UsageCounter } from "./usage_counter.ts";
+export { FreeTrialBudget } from "./free_trial_budget.ts";
 
 // Cron entrypoint. Cloudflare invokes scheduled() on the triggers declared in
 // wrangler.toml (every 6h). The continuous-monitoring sweep runs in the

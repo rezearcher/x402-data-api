@@ -523,6 +523,12 @@ async function testUnpaidMcpGatedNoTracking() {
     ENV,
   );
   assert.strictEqual(res.status, 402, "unpaid POST /mcp must 402");
+  const alias = await app.request("/sse", {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: mcpBody,
+  }, ENV);
+  assert.strictEqual(alias.status, 402, "unpaid MCP alias must use the same payment gate");
   await new Promise((r) => setTimeout(r, 10));
 
   assert.strictEqual(doStore.size, 0, "no counters written for a 402'd request");
