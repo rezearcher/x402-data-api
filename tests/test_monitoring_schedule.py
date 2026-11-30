@@ -37,6 +37,35 @@ def test_inconclusive_does_not_resolve_failure_but_pass_does():
     assert not state["alert"]
 
 
+def test_partial_correctness_is_not_all_passing(tmp_path):
+    path = tmp_path / "sensor.json"
+    path.write_text(json.dumps({"schema_version": "split-probes-v1", "correctness_checked_at": NOW,
+                                "prices_detection_ok": True}))
+    block = correctness_block(path, dt.datetime.fromisoformat(NOW))
+    assert block["fresh"] and not block["all_passing"]
+
+
+def test_dashboard_correctness_stale_missing_and_unresolved(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location("dashboard_probe_test", SCRIPTS.parent / "ops/control-center/state_builder.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "CHAIN_DIR", tmp_path)
+    monkeypatch.setattr(module, "idle_status", lambda *args: {"ok": True, "why": "test idle", "rotating": True, "status": "idle"})
+    path = tmp_path / "sensor.json"
+    cfg = {"name": "money", "is_x402": True, "uptime_sensor": path}
+    def gate(state):
+        path.write_text(json.dumps(state))
+        return module.health({}, {}, {}, cfg)["gate"]["ok"]
+    from status_correctness import CORRECTNESS_GUARDS
+    state = {key: True for key, _ in CORRECTNESS_GUARDS.values()}
+    state.update(schema_version="split-probes-v1", correctness_checked_at=dt.datetime.now(dt.timezone.utc).isoformat())
+    assert gate(state) is True
+    assert gate({**state, "correctness_checked_at": "2020-01-01T00:00:00Z"}) is None
+    assert gate({**state, "correctness_checked_at": None}) is None
+    assert gate({**state, "unresolved_regressions": ["prices_detection_ok"]}) is False
+    assert gate({}) is None
+
+
 def test_daily_freshness_uses_correctness_timestamp(tmp_path):
     path = tmp_path / "sensor.json"
     state = merge({}, {"correctness": {"prices_detection_ok": True}}, "2026-11-29T12:00:00+00:00")

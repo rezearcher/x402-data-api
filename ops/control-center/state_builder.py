@@ -549,8 +549,22 @@ def health(rt: dict, rev: dict, hist: dict, cfg: dict) -> dict:
             "super_green": {"ok": super_ok, "why": (("research chain: shipping does not apply" if no_builder else "builder shipped+verified; atom clear or a one-time account gate") if super_ok
                             else ("no recently-verified shipped commit" if not shipped else "work parked on a non-account human atom"))},
             "ever_green": {"ok": ever_ok, "why": ever_why},
-            "gate": {"ok": True, "why": gate_why},
+            "gate": {"ok": None if cfg["is_x402"] else True, "why": gate_why},
         }
+    # Split probes: a new availability sample must never refresh correctness.
+    if u.get("schema_version") == "split-probes-v1":
+        try:
+            _checked = datetime.fromisoformat(u["correctness_checked_at"].replace("Z", "+00:00"))
+            _correctness_fresh = 0 <= (datetime.now(timezone.utc) - _checked).total_seconds() <= 26 * 3600
+        except (KeyError, ValueError, TypeError, AttributeError):
+            _correctness_fresh = False
+        u = dict(u)
+        if not _correctness_fresh:
+            for _key in list(u):
+                if _key.endswith("_detection_ok") and u[_key] is True:
+                    u[_key] = None
+        for _key in u.get("unresolved_regressions", []):
+            u[_key] = False
     gate_ok = u.get("gate_detection_ok")      # True pass / False regression / None inconclusive
     scan_ok = u.get("scan_detection_ok")
     report_ok = u.get("report_detection_ok")  # 2nd Line-A paid surface (/chain/token-report)
@@ -563,8 +577,8 @@ def health(rt: dict, rev: dict, hist: dict, cfg: dict) -> dict:
     degraded = u.get("degraded") or []
     gate_degraded = [d for d in degraded if "/gate/swap" in d or "/scan/mcp" in d or "/chain/token-report" in d or "/chain/token-security" in d or "/defi/yields" in d or "/crypto/funding" in d or "/crypto/prices" in d or "/defi/yield-entry-verdict" in d or "/pm/markets" in d]
     corr_regressed = gate_ok is False or scan_ok is False or report_ok is False or security_ok is False or yields_ok is False or funding_ok is False or prices_ok is False or verdict_ok is False or pm_ok is False or bool(gate_degraded)
-    gate_health_ok = not corr_regressed       # inconclusive/missing => ok (degrade open)
     _all_pass = gate_ok and scan_ok and report_ok and security_ok and yields_ok and funding_ok and prices_ok and verdict_ok and pm_ok
+    gate_health_ok = False if corr_regressed else (True if _all_pass else None)
     gate_why = ("; ".join(gate_degraded) if gate_degraded
                 else "money-gate + token-report + token-security + yields + funding + prices + yield-verdict + pm-markets + scanner canaries PASS" if _all_pass
                 else "correctness inconclusive (probe not run yet / unreachable) — not alarming")
