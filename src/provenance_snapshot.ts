@@ -5,16 +5,12 @@ import type { ProvRecord } from "./provenance.ts";
 export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series: Record<string, Record<string, ProvRecord>> } =
 {
   "schema": 1,
-  "generated_at": "2026-12-24T18:40:01Z",
+  "generated_at": "2026-12-25T00:40:01Z",
   "series": {
     "price": {
       "bitcoin": {
         "first_seen": 1793884981363,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 47727.8652501
-          },
           {
             "t": 1797144001116,
             "v": 48492.84
@@ -202,16 +198,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 48630.83457
+          },
+          {
+            "t": 1798159201082,
+            "v": 49185.377445
           }
         ]
       },
       "ethereum": {
         "first_seen": 1793884981363,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 1463.2406901
-          },
           {
             "t": 1797144001116,
             "v": 1489.75
@@ -399,16 +395,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 1546.0470090000001
+          },
+          {
+            "t": 1798159201082,
+            "v": 1559.2867704999999
           }
         ]
       },
       "solana": {
         "first_seen": 1793884981363,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 57.40099785
-          },
           {
             "t": 1797144001116,
             "v": 58.0445712
@@ -596,16 +592,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 60.264
+          },
+          {
+            "t": 1798159201082,
+            "v": 61.256623850000004
           }
         ]
       },
       "usd-coin": {
         "first_seen": 1793884981363,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 0.99986481315
-          },
           {
             "t": 1797144001116,
             "v": 0.9998297316
@@ -793,16 +789,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 0.999719706
+          },
+          {
+            "t": 1798159201082,
+            "v": 0.9997547097499999
           }
         ]
       },
       "tether": {
         "first_seen": 1793884981363,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 0.99949
-          },
           {
             "t": 1797144001116,
             "v": 0.9993850575
@@ -990,16 +986,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 0.9993
+          },
+          {
+            "t": 1798159201082,
+            "v": 0.9993
           }
         ]
       },
       "binancecoin": {
         "first_seen": 1793884981363,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 451.13806017
-          },
           {
             "t": 1797144001116,
             "v": 456.71
@@ -1187,16 +1183,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 459.837888
+          },
+          {
+            "t": 1798159201082,
+            "v": 462.5875425
           }
         ]
       },
       "ripple": {
         "first_seen": 1793884981363,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 0.78181
-          },
           {
             "t": 1797144001116,
             "v": 0.79122
@@ -1384,16 +1380,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 0.80441
+          },
+          {
+            "t": 1798159201082,
+            "v": 0.81105217
           }
         ]
       },
       "cardano": {
         "first_seen": 1793884981363,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 0.12423722849999999
-          },
           {
             "t": 1797144001116,
             "v": 0.125223567
@@ -1581,16 +1577,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 0.13005
+          },
+          {
+            "t": 1798159201082,
+            "v": 0.13047
           }
         ]
       },
       "dogecoin": {
         "first_seen": 1793884981363,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 0.047795875450000004
-          },
           {
             "t": 1797144001116,
             "v": 0.0487202625
@@ -1778,16 +1774,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 0.049739149999999996
+          },
+          {
+            "t": 1798159201082,
+            "v": 0.049976243249999996
           }
         ]
       },
       "avalanche-2": {
         "first_seen": 1793884981363,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 5.744097765
-          },
           {
             "t": 1797144001116,
             "v": 5.84043516
@@ -1975,6 +1971,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 5.9268483
+          },
+          {
+            "t": 1798159201082,
+            "v": 5.9469830749999995
           }
         ]
       }
@@ -1983,10 +1983,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
       "747c1d2a-c668-4682-b9f9-296708a3dd90": {
         "first_seen": 1793886744350,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 2.30013
-          },
           {
             "t": 1797144001116,
             "v": 2.30013
@@ -2174,16 +2170,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 2.20688
+          },
+          {
+            "t": 1798159201082,
+            "v": 2.20688
           }
         ]
       },
       "80b8bf92-b953-4c20-98ea-c9653ef2bb98": {
         "first_seen": 1793886744350,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 2.44732
-          },
           {
             "t": 1797144001116,
             "v": 2.44732
@@ -2371,16 +2367,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 2.08087
+          },
+          {
+            "t": 1798159201082,
+            "v": 2.08087
           }
         ]
       },
       "46bd2bdf-6d92-4066-b482-e885ee172264": {
         "first_seen": 1793886744350,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 3.23011
-          },
           {
             "t": 1797144001116,
             "v": 3.07127
@@ -2568,16 +2564,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 2.84646
+          },
+          {
+            "t": 1798159201082,
+            "v": 2.78784
           }
         ]
       },
       "d8c4eff5-c8a9-46fc-a888-057c4c668e72": {
         "first_seen": 1793886744350,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 3.8
-          },
           {
             "t": 1797144001116,
             "v": 3.8
@@ -2764,6 +2760,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           },
           {
             "t": 1798137601577,
+            "v": 3.8
+          },
+          {
+            "t": 1798159201082,
             "v": 3.8
           }
         ]
@@ -2772,10 +2772,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
         "first_seen": 1793886744350,
         "ticks": [
           {
-            "t": 1797122401857,
-            "v": 0.0
-          },
-          {
             "t": 1797144001116,
             "v": 0.0
           },
@@ -2961,6 +2957,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           },
           {
             "t": 1798137601577,
+            "v": 0.0
+          },
+          {
+            "t": 1798159201082,
             "v": 0.0
           }
         ]
@@ -2969,10 +2969,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
         "first_seen": 1793886744350,
         "ticks": [
           {
-            "t": 1797122401857,
-            "v": 2e-05
-          },
-          {
             "t": 1797144001116,
             "v": 2e-05
           },
@@ -3158,6 +3154,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           },
           {
             "t": 1798137601577,
+            "v": 0.0
+          },
+          {
+            "t": 1798159201082,
             "v": 0.0
           }
         ]
@@ -3166,10 +3166,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
         "first_seen": 1793886744350,
         "ticks": [
           {
-            "t": 1797122401857,
-            "v": 0.0
-          },
-          {
             "t": 1797144001116,
             "v": 0.0
           },
@@ -3356,16 +3352,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 0.0
+          },
+          {
+            "t": 1798159201082,
+            "v": 0.0
           }
         ]
       },
       "7e382157-b1bc-406d-b17b-facba43b716e": {
         "first_seen": 1793886744350,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 0.00301
-          },
           {
             "t": 1797144001116,
             "v": 0.00289
@@ -3553,16 +3549,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 0.00161
+          },
+          {
+            "t": 1798159201082,
+            "v": 0.0016
           }
         ]
       },
       "43641cf5-a92e-416b-bce9-27113d3c0db6": {
         "first_seen": 1793886744350,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 4.97085
-          },
           {
             "t": 1797144001116,
             "v": 4.97085
@@ -3749,6 +3745,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           },
           {
             "t": 1798137601577,
+            "v": 4.88214
+          },
+          {
+            "t": 1798159201082,
             "v": 4.88214
           }
         ]
@@ -3757,10 +3757,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
         "first_seen": 1793886744350,
         "ticks": [
           {
-            "t": 1797122401857,
-            "v": 0.0
-          },
-          {
             "t": 1797144001116,
             "v": 0.0
           },
@@ -3947,16 +3943,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 0.0
+          },
+          {
+            "t": 1798159201082,
+            "v": 0.0
           }
         ]
       },
       "7c0a89c7-70cf-460c-b62e-cb278bf97e8f": {
         "first_seen": 1793886744350,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 3.53182
-          },
           {
             "t": 1797144001116,
             "v": 3.53182
@@ -4144,16 +4140,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 3.57882
+          },
+          {
+            "t": 1798159201082,
+            "v": 3.57882
           }
         ]
       },
       "b1986007-81f3-4150-9565-94d5a4066ce4": {
         "first_seen": 1793886744350,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 0.00046
-          },
           {
             "t": 1797144001116,
             "v": 0.00046
@@ -4341,16 +4337,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 0.0002
+          },
+          {
+            "t": 1798159201082,
+            "v": 0.00023
           }
         ]
       },
       "ac61ee82-2fe4-4f9b-a9cd-7fb33f598859": {
         "first_seen": 1793886744350,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 3.79
-          },
           {
             "t": 1797144001116,
             "v": 3.79
@@ -4537,6 +4533,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           },
           {
             "t": 1798137601577,
+            "v": 3.83
+          },
+          {
+            "t": 1798159201082,
             "v": 3.83
           }
         ]
@@ -4545,10 +4545,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
         "first_seen": 1793886744350,
         "ticks": [
           {
-            "t": 1797122401857,
-            "v": 0.0
-          },
-          {
             "t": 1797144001116,
             "v": 0.0
           },
@@ -4734,6 +4730,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           },
           {
             "t": 1798137601577,
+            "v": 0.0
+          },
+          {
+            "t": 1798159201082,
             "v": 0.0
           }
         ]
@@ -4810,10 +4810,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
       "ae255d3e-5f02-4edd-aab3-ba43eead3a06": {
         "first_seen": 1793886744350,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 0.00082
-          },
           {
             "t": 1797144001116,
             "v": 0.00082
@@ -5001,16 +4997,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 0.00075
+          },
+          {
+            "t": 1798159201082,
+            "v": 0.00075
           }
         ]
       },
       "d4b3c522-6127-4b89-bedf-83641cdcd2eb": {
         "first_seen": 1793886744350,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 2.52957
-          },
           {
             "t": 1797144001116,
             "v": 2.52957
@@ -5198,16 +5194,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 2.07968
+          },
+          {
+            "t": 1798159201082,
+            "v": 2.07968
           }
         ]
       },
       "66985a81-9c51-46ca-9977-42b4fe7bc6df": {
         "first_seen": 1793886744350,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 5.4071
-          },
           {
             "t": 1797144001116,
             "v": 5.59666
@@ -5395,6 +5391,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 5.06919
+          },
+          {
+            "t": 1798159201082,
+            "v": 5.07111
           }
         ]
       },
@@ -5402,10 +5402,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
         "first_seen": 1793886744350,
         "ticks": [
           {
-            "t": 1797122401857,
-            "v": 4.81755
-          },
-          {
             "t": 1797144001116,
             "v": 5.02935
           },
@@ -5592,6 +5588,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 4.67338
+          },
+          {
+            "t": 1798159201082,
+            "v": 4.63188
           }
         ]
       },
@@ -5599,10 +5599,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
         "first_seen": 1793886744350,
         "ticks": [
           {
-            "t": 1797122401857,
-            "v": 4.99
-          },
-          {
             "t": 1797144001116,
             "v": 5.09
           },
@@ -5789,6 +5785,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 4.94
+          },
+          {
+            "t": 1798159201082,
+            "v": 5.03
           }
         ]
       },
@@ -6190,10 +6190,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
         "first_seen": 1793886744350,
         "ticks": [
           {
-            "t": 1797122401857,
-            "v": 1.94489
-          },
-          {
             "t": 1797144001116,
             "v": 1.93952
           },
@@ -6380,6 +6376,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 1.83364
+          },
+          {
+            "t": 1798159201082,
+            "v": 1.87858
           }
         ]
       },
@@ -6584,10 +6584,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
         "first_seen": 1793886744350,
         "ticks": [
           {
-            "t": 1797122401857,
-            "v": 0.00238
-          },
-          {
             "t": 1797144001116,
             "v": 0.00237
           },
@@ -6774,6 +6770,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 0.00237
+          },
+          {
+            "t": 1798159201082,
+            "v": 0.00235
           }
         ]
       },
@@ -6978,10 +6978,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
         "first_seen": 1793886744350,
         "ticks": [
           {
-            "t": 1797122401857,
-            "v": 0.0
-          },
-          {
             "t": 1797144001116,
             "v": 0.0
           },
@@ -7168,16 +7164,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 0.0
+          },
+          {
+            "t": 1798159201082,
+            "v": 0.0
           }
         ]
       },
       "50bb5f69-85ea-4f70-81da-3661a1633fc4": {
         "first_seen": 1793886744350,
         "ticks": [
-          {
-            "t": 1796647201729,
-            "v": 0.75976
-          },
           {
             "t": 1796668801522,
             "v": 0.75976
@@ -7364,6 +7360,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           },
           {
             "t": 1798137601577,
+            "v": 0.77119
+          },
+          {
+            "t": 1798159201082,
             "v": 0.77119
           }
         ]
@@ -7569,10 +7569,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
         "first_seen": 1793886744350,
         "ticks": [
           {
-            "t": 1797036001362,
-            "v": 1.36275
-          },
-          {
             "t": 1797057601912,
             "v": 1.36229
           },
@@ -7759,6 +7755,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 1.31785
+          },
+          {
+            "t": 1798159201082,
+            "v": 1.32044
           }
         ]
       },
@@ -7963,10 +7963,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
         "first_seen": 1793886744350,
         "ticks": [
           {
-            "t": 1794465601337,
-            "v": 0.0
-          },
-          {
             "t": 1794487201458,
             "v": 0.0
           },
@@ -8152,6 +8148,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           },
           {
             "t": 1798137601577,
+            "v": 0.0
+          },
+          {
+            "t": 1798159201082,
             "v": 0.0
           }
         ]
@@ -9104,10 +9104,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
         "first_seen": 1793904001471,
         "ticks": [
           {
-            "t": 1797122401857,
-            "v": 3.79
-          },
-          {
             "t": 1797144001116,
             "v": 3.79
           },
@@ -9293,6 +9289,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           },
           {
             "t": 1798137601577,
+            "v": 3.83
+          },
+          {
+            "t": 1798159201082,
             "v": 3.83
           }
         ]
@@ -9498,10 +9498,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
         "first_seen": 1794012001522,
         "ticks": [
           {
-            "t": 1797122401857,
-            "v": 0.06285
-          },
-          {
             "t": 1797144001116,
             "v": 0.06257
           },
@@ -9688,16 +9684,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 0.06503
+          },
+          {
+            "t": 1798159201082,
+            "v": 0.06415
           }
         ]
       },
       "32f586b4-5358-5aa2-88ee-c842139e7023": {
         "first_seen": 1794184801294,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 7.07966
-          },
           {
             "t": 1797144001116,
             "v": 7.05425
@@ -9885,16 +9881,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 6.82128
+          },
+          {
+            "t": 1798159201082,
+            "v": 6.91326
           }
         ]
       },
       "f04f40c0-4075-57e9-82f5-f4e0f4703371": {
         "first_seen": 1794487201458,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 0.10595
-          },
           {
             "t": 1797144001116,
             "v": 0.10709
@@ -10082,16 +10078,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 0.13611
+          },
+          {
+            "t": 1798159201082,
+            "v": 0.12091
           }
         ]
       },
       "90d3f42a-8700-4b9f-baa8-090a3c4322c9": {
         "first_seen": 1794552001048,
         "ticks": [
-          {
-            "t": 1796755201866,
-            "v": 0.38437
-          },
           {
             "t": 1796776801794,
             "v": 0.38433
@@ -10279,6 +10275,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 0.37616
+          },
+          {
+            "t": 1798159201082,
+            "v": 0.37617
           }
         ]
       },
@@ -10532,10 +10532,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
         "first_seen": 1794681601397,
         "ticks": [
           {
-            "t": 1797122401857,
-            "v": 5.39345
-          },
-          {
             "t": 1797144001116,
             "v": 5.41334
           },
@@ -10722,6 +10718,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 7.02384
+          },
+          {
+            "t": 1798159201082,
+            "v": 6.07306
           }
         ]
       },
@@ -10742,10 +10742,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
         "first_seen": 1794919201577,
         "ticks": [
           {
-            "t": 1797122401857,
-            "v": 3.8
-          },
-          {
             "t": 1797144001116,
             "v": 3.8
           },
@@ -10931,6 +10927,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           },
           {
             "t": 1798137601577,
+            "v": 3.8
+          },
+          {
+            "t": 1798159201082,
             "v": 3.8
           }
         ]
@@ -10939,10 +10939,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
         "first_seen": 1794940802009,
         "ticks": [
           {
-            "t": 1797122401857,
-            "v": 3.8
-          },
-          {
             "t": 1797144001116,
             "v": 3.8
           },
@@ -11128,6 +11124,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           },
           {
             "t": 1798137601577,
+            "v": 3.8
+          },
+          {
+            "t": 1798159201082,
             "v": 3.8
           }
         ]
@@ -11136,10 +11136,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
         "first_seen": 1795005601814,
         "ticks": [
           {
-            "t": 1797122401857,
-            "v": 3.69437
-          },
-          {
             "t": 1797144001116,
             "v": 3.69437
           },
@@ -11325,6 +11321,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           },
           {
             "t": 1798137601577,
+            "v": 3.75163
+          },
+          {
+            "t": 1798159201082,
             "v": 3.75163
           }
         ]
@@ -11530,10 +11530,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
         "first_seen": 1795221601084,
         "ticks": [
           {
-            "t": 1797122401857,
-            "v": 2.65046
-          },
-          {
             "t": 1797144001116,
             "v": 2.64549
           },
@@ -11720,6 +11716,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 3.03949
+          },
+          {
+            "t": 1798159201082,
+            "v": 3.04339
           }
         ]
       },
@@ -11873,16 +11873,16 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 8.23951
+          },
+          {
+            "t": 1798159201082,
+            "v": 8.37666
           }
         ]
       },
       "a5d67f7e-5b51-4a9d-969d-caf051a7f5a4": {
         "first_seen": 1796431201854,
         "ticks": [
-          {
-            "t": 1797122401857,
-            "v": 4.25
-          },
           {
             "t": 1797144001116,
             "v": 4.25
@@ -12069,6 +12069,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           },
           {
             "t": 1798137601577,
+            "v": 4.25
+          },
+          {
+            "t": 1798159201082,
             "v": 4.25
           }
         ]
@@ -12077,10 +12081,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
         "first_seen": 1796431201854,
         "ticks": [
           {
-            "t": 1797122401857,
-            "v": 4.05772
-          },
-          {
             "t": 1797144001116,
             "v": 4.05772
           },
@@ -12267,6 +12267,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 4.1242
+          },
+          {
+            "t": 1798159201082,
+            "v": 4.15955
           }
         ]
       },
@@ -12376,10 +12380,6 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
         "first_seen": 1796755201866,
         "ticks": [
           {
-            "t": 1797122401857,
-            "v": 0.0
-          },
-          {
             "t": 1797144001116,
             "v": 0.0
           },
@@ -12566,6 +12566,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 0.0
+          },
+          {
+            "t": 1798159201082,
+            "v": 0.0
           }
         ]
       },
@@ -12591,6 +12595,10 @@ export const PROVENANCE_SNAPSHOT: { schema: number; generated_at: string; series
           {
             "t": 1798137601577,
             "v": 4.1319
+          },
+          {
+            "t": 1798159201082,
+            "v": 4.10903
           }
         ]
       }
