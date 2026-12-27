@@ -1,21 +1,21 @@
-# Measured status (auto-generated 2026-12-26T12:20Z)
+# Measured status (auto-generated 2026-12-27T12:20Z)
 
-Source: `data/uptime_samples.jsonl`, 94536 samples from 2026-10-19T22:06:27.945628Z to 2026-12-26T12:00:01.981240+00:00, produced by `scripts/uptime_probe.py` hitting each free `/preview` path. Window is short; treat as a measurement, not an SLA.
+Source: `data/uptime_samples.jsonl`, 94728 samples from 2026-10-19T22:06:27.945628Z to 2026-12-27T12:00:01.969168+00:00, produced by `scripts/uptime_probe.py` hitting each free `/preview` path. Window is short; treat as a measurement, not an SLA.
 
 | endpoint | samples | success | p50 ms | p95 ms |
 |---|---|---|---|---|
-| /chain/gas-price/preview | 12530 | 99.7% | 285 | 3274 |
-| /chain/token-report/preview | 12530 | 98.7% | 2894 | 5423 |
-| /chain/token-security/preview | 12530 | 98.3% | 1430 | 4231 |
-| /crypto/funding/preview | 9868 | 94.8% | 3075 | 4065 |
-| /crypto/prices/preview | 12530 | 99.6% | 301 | 977 |
-| /defi/yields/preview | 9868 | 91.9% | 442 | 850 |
-| /gate/swap/preview | 12530 | 97.1% | 3023 | 5752 |
-| /scan/mcp/preview | 12150 | 99.2% | 168 | 728 |
+| /chain/gas-price/preview | 12554 | 99.7% | 285 | 3276 |
+| /chain/token-report/preview | 12554 | 98.7% | 2902 | 5443 |
+| /chain/token-security/preview | 12554 | 98.3% | 1433 | 4232 |
+| /crypto/funding/preview | 9892 | 94.8% | 3074 | 4064 |
+| /crypto/prices/preview | 12554 | 99.6% | 301 | 977 |
+| /defi/yields/preview | 9892 | 91.9% | 442 | 850 |
+| /gate/swap/preview | 12554 | 97.1% | 3032 | 5754 |
+| /scan/mcp/preview | 12174 | 99.2% | 168 | 728 |
 
 ## Data correctness (canary probes)
 
-Method: canary probes with proven negative controls (scripts/uptime_probe.py + canary_predicates.py); availability (HTTP 200) is NOT correctness. Point-in-time measurement, not an SLA. 'inconclusive' = the probe could not conclude (degrade-open), not a failure. Last checked: 2026-12-26T12:10:01.201570+00:00 (fresh: True).
+Method: canary probes with proven negative controls (scripts/uptime_probe.py + canary_predicates.py); availability (HTTP 200) is NOT correctness. Point-in-time measurement, not an SLA. 'inconclusive' = the probe could not conclude (degrade-open), not a failure. Last checked: 2026-12-27T12:10:01.137535+00:00 (fresh: True).
 
 | route | correctness | guards |
 |---|---|---|
