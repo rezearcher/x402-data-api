@@ -31,5 +31,3 @@ This change is **additive data only** — a single entry in the documented `PART
 The **one step on your side** (the part only you can do) is mapping the `/gate/swap` proxy path to the Grey Ridge upstream (`https://api.greyridgesignals.ai`) on the `blockrun.ai/api` gateway, so the per-call x402 settles to the partner. Happy to adjust the `id`, `pricing`, `params`, or `proxyPath` to whatever fits your gateway's partner conventions — just say the word and I'll push the change.
 
 x402 manifest: https://api.greyridgesignals.ai/.well-known/x402 · contact: contact@greyridgesignals.ai
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)

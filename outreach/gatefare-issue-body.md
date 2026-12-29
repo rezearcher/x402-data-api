@@ -20,5 +20,3 @@ Endpoints (all GET, USDC per call):
 Base-native RPC reads are the differentiator (most x402 data sellers are Ethereum-only). Cheap, deterministic example for `call_api` regression: `GET /chain/block-number` ($0.001), unpaid returns HTTP 402 with a PAYMENT-REQUIRED header.
 
 Questions: (1) is there a way to submit a listing without a PAT, or should I wait for gatefare.io to come back and use `register_api`? (2) Would you accept a `examples/` or `docs/integrations.md` entry pointing at our catalog?
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)

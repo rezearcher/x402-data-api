@@ -13,5 +13,3 @@ Adds the **grey-ridge-x402** skill: Base-native x402 data + token security for a
 Files: `grey-ridge-x402/SKILL.md`, `grey-ridge-x402/catalog.json`, and one provider-table row in `README.md` (after Zerion).
 
 Try it free (no wallet): `curl -s https://x402-data-api.sigrunner.workers.dev/chain/gas-price/preview`
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)

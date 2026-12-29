@@ -1,6 +1,6 @@
 # Product Correction Plan + Claims-Truth Ledger
 
-**Date:** 2026-10-19 · **Owner:** Claude (Opus 4.8) · **Pairs with:** `docs/PRODUCT_REVIEW_2026-10-19.md`
+**Date:** 2026-10-19 · **Owner:** Grey Ridge · **Pairs with:** `docs/PRODUCT_REVIEW_2026-10-19.md`
 **Purpose:** Correct the issues the review found, and bake the corrections into *process* so a future
 session does this by default. **Hard rule of this plan: no claim ships ahead of its measurement
 (No Vaporware).** For every "trust" claim we want to make, this doc declares the exact work that makes

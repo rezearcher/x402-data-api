@@ -1,6 +1,6 @@
 # Independent Product Review — Grey Ridge x402 Data API
 
-**Date:** 2026-10-19 · **Status:** RESEARCH (no implementation this pass) · **Author:** Claude (Opus 4.8)
+**Date:** 2026-10-19 · **Status:** RESEARCH (no implementation this pass) · **Author:** Grey Ridge
 **Frame:** Review the *product itself* through the client's eyes. What would our clients want?
 What do we change to make it better/faster **without ruining what already works**?
 

@@ -229,10 +229,10 @@ rendered the asset.
 | Meme / reaction image | `meme-generation` (Pillow, local, $0) | template + caption render | timing + real-moment caption; `humanizer` |
 | Data-report graphic / chart | `dataviz` + `frontend-design` | our scan data → SVG/HTML → screenshot ($0, accurate) | proprietary numbers = unfakeable |
 | Infographic | `baoyu-infographic` (canvas; API key optional) | HTML/canvas render | one clear finding, our data |
-| Article / teardown | Claude draft + `baoyu-article-illustrator` | markdown → our site ($0) | real findings + `humanizer` + human gate |
+| Article / teardown | drafted by the team + `baoyu-article-illustrator` | markdown → our site ($0) | real findings + `humanizer` + human gate |
 | Comic / explainer strip | `baoyu-comic` | panel render | on-brand, novel angle |
 | Short video (the hard one) | NEW gap skill `greyridge-shortvid` → Remotion + whisper.cpp captions + screen-capture b-roll; TTS ElevenLabs(hero)/Gemini(bulk) | self-render ($0 render; small TTS spend) | screen-cap of our real product > generic stock; critic pass |
-| Social post / thread | Claude draft + card image (`/miniapp/card.svg` pattern) | $0 | one claim, 2-sec hook, `humanizer` |
+| Social post / thread | drafted by the team + card image (`/miniapp/card.svg` pattern) | $0 | one claim, 2-sec hook, `humanizer` |
 | Scheduling/calendar | `social-media-content-calendar` | plan cadence | avoid spam pacing |
 
 **Gaps to author (only these — everything else adopts):** `greyridge-shortvid` (the Remotion +

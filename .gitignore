@@ -42,3 +42,8 @@ integrations/*/package-lock.json
 # nobody should hand-edit. The file stays on disk, so milestone.sh's fallback still works.
 .metrics/revenue_usd_corrected
 .work/
+
+# Internal working notes and machine snapshots stay local, not in the public tree.
+.claude/projects/
+docs/traffic-cost-repair-20261130/crontab.before.txt
+docs/traffic-cost-repair-20261130/crontab.installed.txt
