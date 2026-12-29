@@ -15,6 +15,19 @@ fi
 
 export GH_TOKEN="${GH_TOKEN_CLASSIC:-$(git credential fill <<< $'protocol=https\nhost=github.com\n' 2>/dev/null | sed -n 's/^password=//p')}"
 git add src/provenance_snapshot.ts data/provenance_archive.json
-git commit -q -m "chore(x402): append provenance tick + refresh baked archive (auto)" || { echo "provenance_publish: nothing committed"; exit 0; }
+# Public commits are signed Grey Ridge, set explicitly (never inherited from whatever the machine default is).
+GR_NAME="$(git config --local user.name || true)"; GR_EMAIL="$(git config --local user.email || true)"
+if [ -z "$GR_NAME" ] || [ -z "$GR_EMAIL" ] || printf '%s %s' "$GR_NAME" "$GR_EMAIL" | grep -qiE 'claude|anthropic|codex|openai'; then
+  GR_NAME="Grey Ridge"; GR_EMAIL="ops@greyridgesignals.ai"
+fi
+# An empty staged diff is "nothing to commit"; anything else that stops the commit is a real failure.
+if git diff --cached --quiet -- src/provenance_snapshot.ts data/provenance_archive.json; then
+  echo "provenance_publish: nothing to commit"
+  exit 0
+fi
+if ! git -c user.name="$GR_NAME" -c user.email="$GR_EMAIL" commit -q -m "chore(x402): append provenance tick + refresh baked archive (auto)"; then
+  echo "provenance_publish: FAILED: git commit returned an error (staged changes were not committed)" >&2
+  exit 1
+fi
 git push origin main 2>&1 | tail -2
 echo "provenance_publish: pushed fresh archive, CI will redeploy"

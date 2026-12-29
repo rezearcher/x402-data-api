@@ -780,11 +780,40 @@ def gh_get_sha(path):
         return None
 
 
+# Public commits are signed Grey Ridge. The Contents API bypasses local git hooks, so the identity is set
+# on the request itself and the same attribution check the push hook does is applied here before sending.
+PUBLISH_NAME = os.environ.get("GREYRIDGE_GIT_NAME") or "Grey Ridge"
+PUBLISH_EMAIL = os.environ.get("GREYRIDGE_GIT_EMAIL") or "ops@greyridgesignals.ai"
+_VENDOR = r"claude|anthropic|codex|openai"
+_VENDOR_CREDIT = re.compile(
+    r"co-authored-by:.*(?:" + _VENDOR + r")"
+    r"|generated (?:with|by)\b.{0,40}(?:" + _VENDOR + r")"
+    r"|(?:built|written|authored|drafted|reviewed) (?:with|by)\b.{0,20}(?:" + _VENDOR + r")"
+    r"|\*{0,2}(?:author|owner|reviewer)s?:?\*{0,2}:?\s*(?:" + _VENDOR + r")"
+    r"|claude\.ai/code|claude-session:", re.I)
+
+
+def attribution_problem(content, msg):
+    """Return a reason if this publication would name an AI vendor as author; product names are fine."""
+    if re.search(_VENDOR, PUBLISH_NAME + " " + PUBLISH_EMAIL, re.I):
+        return f"publishing identity names a vendor: {PUBLISH_NAME} <{PUBLISH_EMAIL}>"
+    for label, text in (("commit message", msg), ("content", content)):
+        m = _VENDOR_CREDIT.search(text or "")
+        if m:
+            return f"{label} names a vendor as author: {m.group(0)[:80]!r}"
+    return None
+
+
 def gh_put(path, content, msg):
+    why = attribution_problem(content, msg)
+    if why:
+        raise RuntimeError(f"gh_put REFUSED for {path}: {why}")
     b64 = base64.b64encode(content.encode()).decode()
     sha = gh_get_sha(path)
     args = ["gh", "api", f"repos/{REPO}/contents/{path}", "-X", "PUT",
-            "-f", f"message={msg}", "-f", f"content={b64}"]
+            "-f", f"message={msg}", "-f", f"content={b64}",
+            "-f", f"committer[name]={PUBLISH_NAME}", "-f", f"committer[email]={PUBLISH_EMAIL}",
+            "-f", f"author[name]={PUBLISH_NAME}", "-f", f"author[email]={PUBLISH_EMAIL}"]
     if sha:
         args += ["-f", f"sha={sha}"]
     subprocess.check_output(args, stderr=subprocess.STDOUT, env=ENV)
