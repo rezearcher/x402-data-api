@@ -5,6 +5,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Refuse to publish from a damaged tree. On 2026-12-29 the worker's entry file was found missing from
+# this working tree (cause unknown); a push from that state triggers a deploy that cannot build.
+if [ ! -s src/index.ts ] || git status --porcelain -- src/index.ts | grep -q '^.D\|^D'; then
+  echo "status_publish: REFUSED: src/index.ts is missing from the working tree; restore it (git restore --source=HEAD --worktree -- src/index.ts) and find what removed it" >&2
+  exit 1
+fi
+
 python3 -I scripts/status_report.py >/dev/null 2>&1
 
 # Only act if the bundled snapshot actually changed.

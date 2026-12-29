@@ -6,6 +6,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Refuse to publish from a damaged tree (2026-12-29: the worker's entry file was found missing here).
+if [ ! -s src/index.ts ] || git status --porcelain -- src/index.ts | grep -q '^.D\|^D'; then
+  echo "provenance_publish: REFUSED: src/index.ts is missing from the working tree; restore it and find what removed it" >&2
+  exit 1
+fi
+
 python3 -I scripts/provenance_snapshot.py || { echo "provenance_publish: generator failed"; exit 0; }
 
 if git diff --quiet -- src/provenance_snapshot.ts; then
