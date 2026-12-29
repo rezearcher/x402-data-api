@@ -3815,7 +3815,7 @@ Our own payment hardening (the posture we hold to, and screen others for): every
 - GET ${BASE}/crypto/funding/preview — free top-1 sample of /crypto/funding.
 - GET ${BASE}/defi/yields/preview — free top-1 sample of /defi/yields.
 - GET ${BASE}/defi/safe-yields/preview — free top-3 sample of the paid /defi/safe-yields.
-- GET ${BASE}/defi/yield-entry-verdict/preview — free sample verdict (current top-TVL pool) of the paid /defi/yield-entry-verdict.
+- GET ${BASE}/defi/yield-entry-verdict/preview — free sample verdict (largest pool with complete data) of the paid /defi/yield-entry-verdict.
 - GET ${BASE}/defi/protocol-risk/preview — free sample (aave-v3) of the paid /defi/protocol-risk risk score.
 - GET ${BASE}/pm/markets/preview — free top-1 sample of /pm/markets.
 - GET ${BASE}/chain/block-number/preview — free, full live data (identical to the paid route).
@@ -4563,7 +4563,7 @@ app.get("/defi/yields/preview", async (c) => {
       const sample = await Promise.all(
         all.slice(0, 1).map(async (p) => {
           const v = yieldRowVerdict(p);
-          let row: YieldPool & { verdict?: YieldEntryVerdict; risk_score?: number; provenance?: unknown } =
+          let row: YieldPool & { verdict?: YieldEntryVerdict; risk_score?: number | null; provenance?: unknown } =
             v ? { ...p, verdict: v.verdict, risk_score: v.risk_score } : { ...p };
           if (p.pool && typeof p.apy === "number" && Number.isFinite(p.apy)) {
             const prov = await archiveProvenance(c, "yield", p.pool, p.apy);
@@ -4598,7 +4598,7 @@ app.get("/defi/yields/preview", async (c) => {
     const data = await Promise.all(
       pools.map(async (p) => {
         const v = yieldRowVerdict(p);
-        let row: YieldPool & { verdict?: YieldEntryVerdict; risk_score?: number; provenance?: unknown } =
+        let row: YieldPool & { verdict?: YieldEntryVerdict; risk_score?: number | null; provenance?: unknown } =
           v ? { ...p, verdict: v.verdict, risk_score: v.risk_score } : { ...p };
         if (p.pool && typeof p.apy === "number" && Number.isFinite(p.apy)) {
           const prov = await archiveProvenance(c, "yield", p.pool, p.apy);
@@ -4722,13 +4722,24 @@ function selectResourceServer(env: Env): x402ResourceServer {
 // Lazy init: resourceServer.initialize() fetches supported-kinds from the
 // facilitator. In CF Workers, outbound fetch is only available during request
 // handling, so we cache a single init promise and await it on first request.
+// Only success is cached: after a failure the next request past a short backoff
+// tries again, so one facilitator outage cannot poison the whole isolate.
 // ---------------------------------------------------------------------------
 
+const FACILITATOR_RETRY_SECONDS = 10;
 let initPromise: Promise<void> | null = null;
+let initRetryAt = 0;
 
 function ensureInitialized(env: Env): Promise<void> {
   if (!initPromise) {
-    initPromise = selectResourceServer(env).initialize();
+    if (Date.now() < initRetryAt) {
+      return Promise.reject(new Error("facilitator startup backing off"));
+    }
+    initPromise = selectResourceServer(env).initialize().catch((error) => {
+      initPromise = null;
+      initRetryAt = Date.now() + FACILITATOR_RETRY_SECONDS * 1000;
+      throw error;
+    });
   }
   return initPromise;
 }
@@ -7471,7 +7482,16 @@ app.use(async (c, next) => {
   // Initialize the resource server on first request (fetch works here).
   // syncFacilitatorOnStart=false so the x402 middleware doesn't try to init
   // a second time; we already awaited it above.
-  await ensureInitialized(c.env);
+  try {
+    await ensureInitialized(c.env);
+  } catch (e) {
+    console.error(JSON.stringify({ evt: "facilitator_unavailable", error: String((e as Error)?.message ?? e) }));
+    return c.json(
+      { error: "payment_temporarily_unavailable", message: "The payment service cannot be reached. Nothing was charged. Retry later." },
+      503,
+      { "Retry-After": String(FACILITATOR_RETRY_SECONDS), "Cache-Control": "no-store" },
+    );
+  }
 
   if (!cachedMiddleware) {
     const srv = selectResourceServer(c.env);
@@ -9518,7 +9538,7 @@ app.get("/defi/yields", async (c) => {
         // then the provenance archive (throttled + degrade-open). A row keeps its
         // full APY fields regardless of which enrichment is available.
         const v = yieldRowVerdict(p);
-        let row: YieldPool & { verdict?: YieldEntryVerdict; risk_score?: number; provenance?: unknown } =
+        let row: YieldPool & { verdict?: YieldEntryVerdict; risk_score?: number | null; provenance?: unknown } =
           v ? { ...p, verdict: v.verdict, risk_score: v.risk_score } : { ...p };
         if (p.pool && typeof p.apy === "number" && Number.isFinite(p.apy)) {
           const prov = await archiveProvenance(c, "yield", p.pool, p.apy);
@@ -9564,7 +9584,7 @@ export async function fetchDefiPoolById(poolId: string): Promise<YieldPool | nul
   return p ? normalizeDefiLlamaPool(p) : null;
 }
 
-export type YieldEntryVerdict = "SUSTAINABLE" | "DECAYING" | "OUTLIER" | "AVOID";
+export type YieldEntryVerdict = "SUSTAINABLE" | "DECAYING" | "OUTLIER" | "AVOID" | "INSUFFICIENT_DATA";
 export interface YieldEntryReason { code: string; detail: string; field: string }
 export interface YieldEntryVerdictResult {
   pool: string;
@@ -9572,7 +9592,7 @@ export interface YieldEntryVerdictResult {
   chain: string;
   symbol: string;
   verdict: YieldEntryVerdict;
-  risk_score: number;
+  risk_score: number | null; // null with INSUFFICIENT_DATA: 0 would read as safe
   reasons: YieldEntryReason[];
   apy: number | null;
   apyPct7D: number | null;
@@ -9594,6 +9614,8 @@ export interface YieldEntryVerdictResult {
 //   > AVOID (collapsing/down forecast, or dangerously illiquid)
 //   > DECAYING (meaningful negative APY trend / volatile)
 //   > SUSTAINABLE (stable-or-up, liquid, trend intact).
+// INSUFFICIENT_DATA overrides all of them: no verdict on a missing or zero APY or
+// TVL, and no SUSTAINABLE without any forecast or 7d/30d trend to support it.
 // risk_score (0-100, higher = worse) is the additive sum of the triggered
 // factors, capped — it quantifies the verdict for sizing.
 export const YIELD_ENTRY_THRESHOLDS = {
@@ -9604,6 +9626,9 @@ export const YIELD_ENTRY_THRESHOLDS = {
   APY_30D_DECAY: -25,        // apyPct30D ≤ this (%) → DECAYING
   SIGMA_VOLATILE: 0.5,       // sigma ≥ this → APY is volatile
   IL7D_HIGH: 5,              // |il7d| ≥ this (%) → material impermanent-loss drag
+  // A pool cannot hold more than its whole protocol. Both figures are DefiLlama's;
+  // the factor covers their different snapshot times (lido's stETH pool is ~1.0x).
+  TVL_OVER_PROTOCOL_MAX: 2,
 } as const;
 
 export function computeYieldEntryVerdict(pool: YieldPool): YieldEntryVerdictResult {
@@ -9624,7 +9649,7 @@ export function computeYieldEntryVerdict(pool: YieldPool): YieldEntryVerdictResu
 
   let verdict: YieldEntryVerdict = "SUSTAINABLE";
   const worse = (v: YieldEntryVerdict) => {
-    const rank: Record<YieldEntryVerdict, number> = { SUSTAINABLE: 0, DECAYING: 1, AVOID: 2, OUTLIER: 3 };
+    const rank: Record<YieldEntryVerdict, number> = { SUSTAINABLE: 0, DECAYING: 1, AVOID: 2, OUTLIER: 3, INSUFFICIENT_DATA: 4 };
     if (rank[v] > rank[verdict]) verdict = v;
   };
 
@@ -9687,7 +9712,18 @@ export function computeYieldEntryVerdict(pool: YieldPool): YieldEntryVerdictResu
     reasons.push({ code: "stable_sustainable", detail: "Stable-or-up forecast, APY trend intact, adequate liquidity — no decay, outlier or liquidity flags triggered.", field: "predicted_class" });
   }
 
-  return {
+  const gaps: YieldEntryReason[] = [];
+  if (apy == null || apy <= 0) {
+    gaps.push({ code: "missing_apy", detail: "No positive APY is reported for this pool, so there is no yield to judge.", field: "apy" });
+  }
+  if (tvl <= 0) {
+    gaps.push({ code: "missing_tvl", detail: "No TVL is reported for this pool.", field: "tvlUsd" });
+  }
+  if ((verdict as YieldEntryVerdict) === "SUSTAINABLE" && pClass == null && apy7 == null && apy30 == null) {
+    gaps.push({ code: "no_history", detail: "No forecast and no 7d or 30d APY trend yet: nothing shows this yield lasts.", field: "predicted_class" });
+  }
+
+  const result: YieldEntryVerdictResult = {
     pool: pool.pool,
     project: pool.project,
     chain: pool.chain,
@@ -9705,7 +9741,62 @@ export function computeYieldEntryVerdict(pool: YieldPool): YieldEntryVerdictResu
     predicted: { class: pClass, probability: pProb },
     tvlUsd: tvl,
   };
+  return gaps.length ? insufficientYield(result, gaps) : result;
 }
+
+function insufficientYield(r: YieldEntryVerdictResult, reasons: YieldEntryReason[]): YieldEntryVerdictResult {
+  return { ...r, verdict: "INSUFFICIENT_DATA", risk_score: null, reasons };
+}
+
+async function fetchProtocolTvl(project: string): Promise<number | null> {
+  try {
+    const res = await fetch(`https://api.llama.fi/tvl/${encodeURIComponent(project)}`);
+    if (!res.ok) return null;
+    const v = Number(await res.text());
+    return Number.isFinite(v) && v > 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+// computeYieldEntryVerdict plus the one check that needs a second source: a pool
+// TVL the protocol total cannot contain. If that total is unavailable the check
+// is skipped (the missing-input rules above still apply).
+export async function assessYieldEntry(
+  pool: YieldPool,
+  protocolTvls: Map<string, Promise<number | null>> = new Map(),
+): Promise<YieldEntryVerdictResult> {
+  const r = computeYieldEntryVerdict(pool);
+  if (r.verdict === "INSUFFICIENT_DATA") return r;
+  let pending = protocolTvls.get(pool.project);
+  if (!pending) {
+    pending = fetchProtocolTvl(pool.project);
+    protocolTvls.set(pool.project, pending);
+  }
+  const total = await pending;
+  if (total == null || r.tvlUsd <= total * YIELD_ENTRY_THRESHOLDS.TVL_OVER_PROTOCOL_MAX) return r;
+  return insufficientYield(r, [{ code: "implausible_tvl", detail: `Reported pool TVL $${Math.round(r.tvlUsd).toLocaleString("en-US")} exceeds ${pool.project}'s whole-protocol TVL of $${Math.round(total).toLocaleString("en-US")} — the upstream row is wrong.`, field: "tvlUsd" }]);
+}
+
+// The demo examples: the largest pools that carry a full set of inputs (forecast
+// included) and pass the plausibility check, never just the top TVL row.
+export async function selectDemoYieldPools(
+  ranked: YieldPool[], n: number,
+): Promise<{ pool: YieldPool; verdict: YieldEntryVerdictResult }[]> {
+  const protocolTvls = new Map<string, Promise<number | null>>();
+  const out: { pool: YieldPool; verdict: YieldEntryVerdictResult }[] = [];
+  for (const pool of ranked) {
+    if (!pool.predicted_class || pool.predicted_probability == null) continue;
+    const verdict = await assessYieldEntry(pool, protocolTvls);
+    if (verdict.verdict === "INSUFFICIENT_DATA") continue;
+    out.push({ pool, verdict });
+    if (out.length === n) break;
+  }
+  return out;
+}
+
+// How far down the TVL ranking the demo selection looks.
+const DEMO_POOL_SCAN = 500;
 
 // Compact per-row decision tag for the /defi/yields list — the SUSTAINABLE |
 // DECAYING | OUTLIER | AVOID label + 0-100 risk_score ONLY (never the field-cited
@@ -9717,7 +9808,7 @@ export function computeYieldEntryVerdict(pool: YieldPool): YieldEntryVerdictResu
 // when apy is non-finite (a junk reading must not emit a false decision).
 export function yieldRowVerdict(
   p: YieldPool,
-): { verdict: YieldEntryVerdict; risk_score: number } | null {
+): { verdict: YieldEntryVerdict; risk_score: number | null } | null {
   if (typeof p.apy !== "number" || !Number.isFinite(p.apy)) return null;
   const r = computeYieldEntryVerdict(p);
   return { verdict: r.verdict, risk_score: r.risk_score };
@@ -9751,7 +9842,7 @@ app.get("/defi/yield-entry-verdict", async (c) => {
     if (!p) {
       return c.json({ pool, verdict: null, error: "pool not found — the poolId is not in DefiLlama's current universe. Use the 'pool' field from GET /defi/yields." });
     }
-    const result = computeYieldEntryVerdict(p);
+    const result = await assessYieldEntry(p);
     const body: Record<string, unknown> = { ...result };
     // Optional underlying-token hook: we don't run the honeypot sim inline (keeps
     // the verdict fast + the token check is a distinct paid verdict), but when a
@@ -9782,14 +9873,14 @@ app.get("/defi/yield-entry-verdict/preview", async (c) => {
   // No ?pool= → the unchanged top-TVL demo verdict (what catalogs/marketing link).
   if (!pool) {
     try {
-      const sample = await fetchDefiYields(1, undefined, undefined, false);
-      if (sample.length === 0) {
+      const [demo] = await selectDemoYieldPools(await fetchDefiYields(DEMO_POOL_SCAN, undefined, undefined, false), 1);
+      if (!demo) {
         return c.json({ preview: null, note: "No demo pool available right now.", status: 502 }, { status: 502 });
       }
-      const result = computeYieldEntryVerdict(sample[0]);
+      const result = demo.verdict;
       return c.json({
         preview: result,
-        note: "Free sample verdict for the current top-TVL pool. Pass ?pool=<poolId from /defi/yields> to get the verdict for YOUR pool free (3/IP/day), or GET /defi/yield-entry-verdict?pool=<poolId> ($0.01) — packaged SUSTAINABLE|DECAYING|OUTLIER|AVOID + risk score + field-cited reasons, keyless x402 on Base.",
+        note: "Free sample verdict for the largest pool with complete data. Pass ?pool=<poolId from /defi/yields> to get the verdict for YOUR pool free (3/IP/day), or GET /defi/yield-entry-verdict?pool=<poolId> ($0.01) — packaged SUSTAINABLE|DECAYING|OUTLIER|AVOID + risk score + field-cited reasons, keyless x402 on Base.",
       });
     } catch (e) {
       return c.json({ error: (e as Error).message }, { status: 502 });
@@ -9809,7 +9900,8 @@ app.get("/defi/yield-entry-verdict/preview", async (c) => {
       await refundTrial(c, "yieldverdict");
       return c.json({ pool, verdict: null, error: "pool not found — the poolId is not in DefiLlama's current universe. Use the 'pool' field from GET /defi/yields.", paid: paidUrl });
     }
-    const result = computeYieldEntryVerdict(p);
+    const result = await assessYieldEntry(p);
+    if (result.verdict === "INSUFFICIENT_DATA") await refundTrial(c, "yieldverdict");
     return c.json({
       data: result,
       trial: t.left === null ? undefined : { full_pulls_left_today: t.left },
@@ -9858,7 +9950,7 @@ export interface YieldRotationLeg {
   symbol: string;
   apy: number | null;
   verdict: YieldEntryVerdict;
-  risk_score: number;
+  risk_score: number | null;
   tvlUsd: number;
 }
 export interface YieldRotationResult {
@@ -9867,7 +9959,7 @@ export interface YieldRotationResult {
   to: YieldRotationLeg;
   notional_usd: number;
   apy_delta_pct: number | null;
-  risk_score_delta: number;
+  risk_score_delta: number | null;
   rotation_cost_bps: number;
   rotation_cost_usd: number;
   breakeven_days: number | null;          // null = no positive pickup → never pays back
@@ -9883,10 +9975,12 @@ export const YIELD_ROTATION_THRESHOLDS = {
   MIN_APY_PICKUP_PCT: 1.0,        // |apyDelta| below this → not worth the rotation cost
 } as const;
 
-export function computeYieldRotation(from: YieldPool, to: YieldPool, notionalUsd: number): YieldRotationResult {
+export function computeYieldRotation(
+  from: YieldPool, to: YieldPool, notionalUsd: number,
+  fv: YieldEntryVerdictResult = computeYieldEntryVerdict(from),
+  tv: YieldEntryVerdictResult = computeYieldEntryVerdict(to),
+): YieldRotationResult {
   const T = YIELD_ROTATION_THRESHOLDS;
-  const fv = computeYieldEntryVerdict(from);
-  const tv = computeYieldEntryVerdict(to);
   const reasons: YieldEntryReason[] = [];
   const num = (v: number | null | undefined): number | null =>
     typeof v === "number" && Number.isFinite(v) ? v : null;
@@ -9896,7 +9990,7 @@ export function computeYieldRotation(from: YieldPool, to: YieldPool, notionalUsd
   const fromApy = num(from.apy);
   const toApy = num(to.apy);
   const apyDelta = fromApy != null && toApy != null ? toApy - fromApy : null;
-  const riskDelta = tv.risk_score - fv.risk_score;
+  const riskDelta = tv.risk_score != null && fv.risk_score != null ? tv.risk_score - fv.risk_score : null;
   const costUsd = (notionalUsd * T.ROTATION_COST_BPS) / 10000;
 
   let breakevenDays: number | null = null;
@@ -9915,9 +10009,12 @@ export function computeYieldRotation(from: YieldPool, to: YieldPool, notionalUsd
   });
 
   let verdict: YieldRotationVerdict = "STAY";
-  const materialRisk = riskDelta >= T.RISK_DELTA_MATERIAL;
+  const materialRisk = riskDelta != null && riskDelta >= T.RISK_DELTA_MATERIAL;
 
-  if (tv.verdict === "AVOID" || tv.verdict === "OUTLIER") {
+  if (tv.verdict === "INSUFFICIENT_DATA" || fv.verdict === "INSUFFICIENT_DATA") {
+    const leg_ = tv.verdict === "INSUFFICIENT_DATA" ? "to" : "from";
+    reasons.push({ code: "insufficient_data", detail: `The ${leg_} pool has missing or implausible data (${(leg_ === "to" ? tv : fv).reasons.map(r => r.code).join(", ")}) — no rotation can be justified on it.`, field: `${leg_}.verdict` });
+  } else if (tv.verdict === "AVOID" || tv.verdict === "OUTLIER") {
     // Never rotate INTO a pool our own entry verdict rejects, whatever the pickup.
     verdict = "STAY";
     reasons.push({ code: "target_unsafe", detail: `Target pool verdict is ${tv.verdict} (risk ${tv.risk_score}/100) — do not rotate into it regardless of the APY pickup.`, field: "to.verdict" });
@@ -9991,7 +10088,7 @@ app.get("/defi/yield-rotation", async (c) => {
       const missing = [!pf ? from : null, !pt ? to : null].filter(Boolean).join(", ");
       return c.json({ from, to, verdict: null, error: `pool not found (${missing}) — the poolId is not in DefiLlama's current universe. Use the 'pool' field from GET /defi/yields.` });
     }
-    const result = computeYieldRotation(pf, pt, notional);
+    const result = computeYieldRotation(pf, pt, notional, await assessYieldEntry(pf), await assessYieldEntry(pt));
     console.log(
       JSON.stringify({ event: "paid_request", endpoint: "/defi/yield-rotation", from, to, notional, verdict: result.verdict, ts: new Date().toISOString() }),
     );
@@ -10013,14 +10110,14 @@ app.get("/defi/yield-rotation/preview", async (c) => {
   // No pair → demo rotation (top-2 TVL pools), what catalogs/marketing link.
   if (!from || !to) {
     try {
-      const sample = await fetchDefiYields(2, undefined, undefined, false);
-      if (sample.length < 2) {
+      const demo = await selectDemoYieldPools(await fetchDefiYields(DEMO_POOL_SCAN, undefined, undefined, false), 2);
+      if (demo.length < 2) {
         return c.json({ preview: null, note: "No demo pair available right now.", status: 502 }, { status: 502 });
       }
-      const result = computeYieldRotation(sample[0], sample[1], notional);
+      const result = computeYieldRotation(demo[0].pool, demo[1].pool, notional, demo[0].verdict, demo[1].verdict);
       return c.json({
         preview: result,
-        note: "Free demo rotation between the two top-TVL pools. Pass ?from=<poolId you hold>&to=<poolId you're considering> to run YOUR pair free (3/IP/day), or GET /defi/yield-rotation?from=…&to=… ($0.01) — ROTATE|STAY|MARGINAL net of a transparent roundtrip cost + risk change, keyless x402 on Base.",
+        note: "Free demo rotation between the two largest pools with complete data. Pass ?from=<poolId you hold>&to=<poolId you're considering> to run YOUR pair free (3/IP/day), or GET /defi/yield-rotation?from=…&to=… ($0.01) — ROTATE|STAY|MARGINAL net of a transparent roundtrip cost + risk change, keyless x402 on Base.",
       });
     } catch (e) {
       return c.json({ error: (e as Error).message }, { status: 502 });
@@ -10044,7 +10141,7 @@ app.get("/defi/yield-rotation/preview", async (c) => {
       const missing = [!pf ? from : null, !pt ? to : null].filter(Boolean).join(", ");
       return c.json({ from, to, verdict: null, error: `pool not found (${missing}) — use the 'pool' field from GET /defi/yields.`, paid: paidUrl });
     }
-    const result = computeYieldRotation(pf, pt, notional);
+    const result = computeYieldRotation(pf, pt, notional, await assessYieldEntry(pf), await assessYieldEntry(pt));
     return c.json({
       data: result,
       trial: t.left === null ? undefined : { full_pulls_left_today: t.left },
@@ -22914,7 +23011,7 @@ const mcpHandler = createMcpHandler(() => {
         if (!pid) return { content: [{ type: "text" as const, text: JSON.stringify({ error: "pool required — pass the 'pool' field from defi_yields" }) }] };
         const p = await fetchDefiPoolById(pid);
         if (!p) return { content: [{ type: "text" as const, text: JSON.stringify({ pool: pid, verdict: null, error: "pool not found in DefiLlama's current universe — use the 'pool' field from defi_yields" }) }] };
-        const result = computeYieldEntryVerdict(p);
+        const result = await assessYieldEntry(p);
         const body: Record<string, unknown> = { ...result };
         const tok = (token || "").trim();
         if (tok && /^0x[a-fA-F0-9]{40}$/.test(tok)) {
@@ -23057,14 +23154,14 @@ const mcpHandler = createMcpHandler(() => {
     "yield_entry_verdict_preview",
     {
       description:
-        "FREE sample yield-entry verdict for the current top-TVL pool. Shows the packaged SUSTAINABLE/DECAYING/OUTLIER/AVOID + risk-score output shape before you pay. No payment required.",
+        "FREE sample yield-entry verdict for the largest pool with complete data. Shows the packaged SUSTAINABLE/DECAYING/OUTLIER/AVOID + risk-score output shape before you pay. No payment required.",
       inputSchema: {},
     },
     async () => {
       try {
-        const sample = await fetchDefiYields(1, undefined, undefined, false);
-        if (sample.length === 0) return { content: [{ type: "text" as const, text: JSON.stringify({ preview: null, note: "No demo pool available right now." }) }] };
-        const result = computeYieldEntryVerdict(sample[0]);
+        const [demo] = await selectDemoYieldPools(await fetchDefiYields(DEMO_POOL_SCAN, undefined, undefined, false), 1);
+        if (!demo) return { content: [{ type: "text" as const, text: JSON.stringify({ preview: null, note: "No demo pool available right now." }) }] };
+        const result = demo.verdict;
         return { content: [{ type: "text" as const, text: JSON.stringify({ preview: result, note: "Free sample. Full verdict for a chosen pool via the paid yield_entry_verdict tool (pool=<poolId from defi_yields>, $0.01)." }, null, 2) }] };
       } catch (e) {
         return { content: [{ type: "text" as const, text: `Error: ${(e as Error).message}` }] };

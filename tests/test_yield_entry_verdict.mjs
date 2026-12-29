@@ -22,6 +22,9 @@ register(new URL("./cfw-hooks.mjs", import.meta.url));
 
 const {
   computeYieldEntryVerdict,
+  assessYieldEntry,
+  selectDemoYieldPools,
+  computeYieldRotation,
   YIELD_ENTRY_THRESHOLDS,
   fetchDefiPoolById,
   normalizeDefiLlamaPool,
@@ -103,12 +106,48 @@ function pool(over = {}) {
   ok(r.reasons.some((x) => x.code === "impermanent_loss" && x.field === "il7d"), "IL reason cites il7d");
 }
 
-// (8) Degrade-open: never throws on all-null fields; verdict is a valid enum.
+// (8) A verdict is never issued on missing or implausible inputs.
 {
-  const bare = pool({ apy: null, apyPct7D: null, apyPct30D: null, il7d: null, sigma: null, predicted_class: null, predicted_probability: null, tvlUsd: 25_000_000, ilRisk: "unknown", outlier: false });
-  const r = computeYieldEntryVerdict(bare);
-  ok(["SUSTAINABLE", "DECAYING", "OUTLIER", "AVOID"].includes(r.verdict), "all-null pool yields a valid verdict enum");
-  ok(Number.isFinite(r.risk_score) && r.risk_score >= 0 && r.risk_score <= 100, "risk_score bounded 0-100");
+  const insufficient = (over, code) => {
+    const r = computeYieldEntryVerdict(pool(over));
+    eq(r.verdict, "INSUFFICIENT_DATA", `${code}: no verdict`);
+    eq(r.risk_score, null, `${code}: no risk score`);
+    ok(r.reasons.some((x) => x.code === code && x.field), `${code}: reason stated`);
+  };
+  insufficient({ apy: null }, "missing_apy");
+  insufficient({ apy: undefined }, "missing_apy");
+  insufficient({ apy: 0 }, "missing_apy");
+  insufficient({ apy: 0, outlier: true }, "missing_apy");
+  insufficient({ tvlUsd: 0 }, "missing_tvl");
+  insufficient({ predicted_class: null, predicted_probability: null, apyPct7D: null, apyPct30D: null }, "no_history");
+
+  // The demo selection and the protocol bound, with the upstream rows seen on
+  // 2026-12-29: a $46.8B TVL row in a protocol holding $2.8M.
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u) => {
+    const slug = String(u).split("/tvl/")[1];
+    if (slug === "dedust") return new Response("2810132.25");
+    if (slug === "lido") return new Response("14865814249.15");
+    return new Response("not found", { status: 404 });
+  };
+  const junk = pool({ project: "dedust", pool: "junk", symbol: "GOVNO-GRAM", apy: 0, tvlUsd: 46_767_386_434, predicted_class: null, predicted_probability: null, apyPct7D: null, apyPct30D: null });
+  const inflated = pool({ project: "dedust", pool: "inflated", tvlUsd: 33_549_925_984 });
+  const good = pool({ project: "lido", pool: "good", tvlUsd: 14_900_000_000 });
+  const unknown = pool({ project: "no-such-slug", pool: "unknown" });
+  const bad = await assessYieldEntry(inflated);
+  eq(bad.verdict, "INSUFFICIENT_DATA", "TVL beyond the protocol total");
+  eq(bad.reasons[0].code, "implausible_tvl", "implausible reason");
+  eq((await assessYieldEntry(good)).verdict, "SUSTAINABLE", "plausible TVL keeps its verdict");
+  eq((await assessYieldEntry(unknown)).verdict, "SUSTAINABLE", "protocol total unavailable: check skipped");
+  const demo = await selectDemoYieldPools([junk, inflated, good], 1);
+  eq(demo[0]?.pool.pool, "good", "demo skips unusable rows");
+  eq((await selectDemoYieldPools([junk, inflated], 1)).length, 0, "no usable row: no example");
+  globalThis.fetch = realFetch;
+
+  const rot = computeYieldRotation(pool(), pool({ pool: "z", apy: 0 }), 10_000);
+  eq(rot.verdict, "STAY", "no rotation onto missing data");
+  eq(rot.reasons[0].code, "insufficient_data", "rotation says why");
+  eq(rot.risk_score_delta, null, "no risk delta");
 }
 
 // (9) Thresholds are named constants (no magic numbers buried in logic).
