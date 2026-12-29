@@ -8899,6 +8899,10 @@ interface FundingRate {
   // whether the verdict was computed over the OI-screened set.
   excluded_thin_venues: { venue: string; open_interest_usd: number }[];
   oi_weighted: boolean;
+  // Venues whose funding is null, with why; and how many reported / fed the spread.
+  unavailable_venues: Partial<Record<keyof VenueFunding, string>>;
+  venues_reporting: number;
+  venues_in_spread: number;
   premium: number | null;
   annualized_hl: number | null;
   annualized_okx: number | null;
@@ -9082,18 +9086,37 @@ export function parsePredictedFundings(raw: unknown): Map<string, VenuePredicted
   }
   return m;
 }
-async function fetchPredictedFundings(): Promise<Map<string, VenuePredicted>> {
-  try {
-    const res = await fetch("https://api.hyperliquid.xyz/info", {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ type: "predictedFundings" }),
-    });
-    if (!res.ok) return new Map();
-    return parsePredictedFundings(await res.json());
-  } catch {
-    return new Map();
+// A failed bridge call nulls Binance AND Bybit at once, so the reason is kept:
+// logged here and returned to the caller as `unavailable_venues`. One retry for
+// a transient failure (network, 429, 5xx); any other refusal is final.
+export async function fetchPredictedFundings(retryDelayMs = 250): Promise<{ map: Map<string, VenuePredicted>; error: string | null }> {
+  let error = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+    let retryable = true;
+    try {
+      const res = await fetch("https://api.hyperliquid.xyz/info", {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ type: "predictedFundings" }),
+      });
+      if (res.ok) {
+        const map = parsePredictedFundings(await res.json());
+        if (map.size > 0) return { map, error: null };
+        error = "empty or unrecognised payload";
+        retryable = false;
+      } else {
+        error = `HTTP ${res.status}`;
+        retryable = res.status === 429 || res.status >= 500;
+      }
+    } catch (e) {
+      error = `fetch failed: ${String((e as Error).message).slice(0, 120)}`;
+    }
+    if (!retryable) break;
   }
+  const reason = `Hyperliquid predictedFundings bridge: ${error}`;
+  console.warn(JSON.stringify({ event: "venue_unavailable", venues: ["binance", "bybit"], reason }));
+  return { map: new Map(), error: reason };
 }
 // Annualize a per-period funding rate using its native funding interval
 // (periods/day = 24/intervalHours), falling back to an 8h CEX interval.
@@ -9159,7 +9182,7 @@ async function fetchFundingRates(limit: number, reportAvailable?: (count: number
 
   // The two top CEX perp venues (Binance, Bybit) come from Hyperliquid's
   // predictedFundings endpoint — one keyless, non-geoblocked POST, indexed by coin.
-  const cex = await fetchPredictedFundings();
+  const { map: cex, error: cexError } = await fetchPredictedFundings();
 
   // Cross-venue enrichment: Hyperliquid is always present (it's the coin
   // universe). OKX/dYdX/Binance/Bybit are best-effort — each lookup is wrapped so an
@@ -9202,6 +9225,17 @@ async function fetchFundingRates(limit: number, reportAvailable?: (count: number
       // never names an unexecutable best long/short or inflates the spread.
       const verdict = computeArbVerdict(funding, oiUsd);
 
+      // A null venue is named with its reason, and the spread says how many
+      // venues it was computed over.
+      const unavailable: Partial<Record<keyof VenueFunding, string>> = {};
+      for (const [venue, rate] of Object.entries(funding) as [keyof VenueFunding, number | null][]) {
+        if (rate !== null) continue;
+        unavailable[venue] = (venue === "binance" || venue === "bybit") && cexError
+          ? cexError
+          : "no rate returned (not listed or upstream error)";
+      }
+      const venuesReporting = Object.values(funding).filter((rate) => rate !== null).length;
+
       return {
         coin: r.coin,
         funding,
@@ -9211,6 +9245,11 @@ async function fetchFundingRates(limit: number, reportAvailable?: (count: number
         best_short_venue: verdict.best_short_venue,
         excluded_thin_venues: verdict.excluded_thin_venues,
         oi_weighted: verdict.oi_weighted,
+        unavailable_venues: unavailable,
+        venues_reporting: venuesReporting,
+        venues_in_spread: verdict.funding_spread_bps === null
+          ? 0
+          : venuesReporting - (verdict.oi_weighted ? verdict.excluded_thin_venues.length : 0),
         premium: r.premium,
         annualized_hl: funding.hyperliquid !== null ? funding.hyperliquid * 24 * 365 : null,
         annualized_okx: funding.okx !== null ? funding.okx * 3 * 365 : null,
